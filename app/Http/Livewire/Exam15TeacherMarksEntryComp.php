@@ -59,19 +59,61 @@ class Exam15TeacherMarksEntryComp extends Component
                 'examDetail.examPart',
                 'examDetail.examMode',
                 'examClassSubject.subject',
-                'examDetail'  // Include exam detail for the link
+                'examClassSubject.examDetail'
             ])
             ->get()
             ->map(function ($item) {
-                // Add URL for marks entry
-                $item->marks_entry_url = route('marksEntryOld', [
-                    'exam_detail_id' => $item->exam_detail_id,
+                $examDetail = $item->examDetail;
+                $examClassSubject = $item->examClassSubject;
+                
+                return [
+                    'id' => $item->id,
+                    'name' => $item->name,
                     'myclass_section_id' => $item->myclass_section_id,
-                    'myclass_subject_id' => $item->exam_class_subject_id
-                ]);
-                return $item;
+                    'exam_class_subject_id' => $item->exam_class_subject_id,
+                    'exam_detail_id' => $item->exam_detail_id,
+                    'teacher_id' => $item->teacher_id,
+                    'order_index' => $item->order_index,
+                    'is_optional' => $item->is_optional,
+                    'session_id' => $item->session_id,
+                    'school_id' => $item->school_id,
+                    'user_id' => $item->user_id,
+                    'approved_by' => $item->approved_by,
+                    'is_active' => $item->is_active,
+                    'is_finalized' => $item->is_finalized,
+                    'status' => $item->status,
+                    'remarks' => $item->remarks,
+                    'marks_entry_url' => route('marksEntryOld', [
+                        'exam_detail_id' => $item->exam_detail_id,
+                        'myclass_section_id' => $item->myclass_section_id,
+                        'myclass_subject_id' => $item->exam_class_subject_id
+                    ]),
+                    'exam_detail' => $examDetail ? [
+                        'id' => $examDetail->id,
+                        'exam_name_id' => $examDetail->exam_name_id,
+                        'exam_type_id' => $examDetail->exam_type_id,
+                        'exam_part_id' => $examDetail->exam_part_id,
+                        'exam_mode_id' => $examDetail->exam_mode_id,
+                        'examName' => $examDetail->examName ? ['id' => $examDetail->examName->id, 'name' => $examDetail->examName->name] : null,
+                        'examType' => $examDetail->examType ? ['id' => $examDetail->examType->id, 'name' => $examDetail->examType->name] : null,
+                        'examPart' => $examDetail->examPart ? ['id' => $examDetail->examPart->id, 'name' => $examDetail->examPart->name] : null,
+                        'examMode' => $examDetail->examMode ? ['id' => $examDetail->examMode->id, 'name' => $examDetail->examMode->name] : null,
+                    ] : null,
+                    'myclassSection' => $item->myclassSection ? [
+                        'id' => $item->myclassSection->id,
+                        'myclass_id' => $item->myclassSection->myclass_id,
+                        'section' => $item->myclassSection->section ? ['id' => $item->myclassSection->section->id, 'name' => $item->myclassSection->section->name] : null,
+                        'myclass' => $item->myclassSection->myclass ? ['id' => $item->myclassSection->myclass->id, 'name' => $item->myclassSection->myclass->name] : null,
+                    ] : null,
+                    'examClassSubject' => $examClassSubject ? [
+                        'id' => $examClassSubject->id,
+                        'subject_id' => $examClassSubject->subject_id,
+                        'exam_detail_id' => $examClassSubject->exam_detail_id,
+                        'subject' => $examClassSubject->subject ? ['id' => $examClassSubject->subject->id, 'name' => $examClassSubject->subject->name] : null,
+                    ] : null,
+                ];
             })
-            ->toArray(); // Convert to array for easier handling in Blade
+            ->toArray();
     }
 
     // Method to handle opening individual view

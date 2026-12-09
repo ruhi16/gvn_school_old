@@ -93,7 +93,7 @@
                 </div>
                 <div class="mt-3">
                     @if($selectedStudentId)
-                        <a href="{{ route('exam.student-marksheet-pdf', ['studentId' => $selectedStudentId]) }}" target="_blank"
+                        <a href="{{ route('exam.exam20-student-mark-sheet-pdf', ['studentId' => $selectedStudentId]) }}" target="_blank"
                            class="inline-block px-3 py-1.5 bg-indigo-600 text-white rounded hover:bg-indigo-700 text-xs">
                             Download PDF
                         </a>

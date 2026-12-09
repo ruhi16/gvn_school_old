@@ -124,7 +124,7 @@
                                         <td class="px-3 py-2 text-gray-700">{{ $stu->roll_no ?? 'N/A' }}</td>
                                         <td class="px-3 py-2 text-gray-900">{{ $stu->studentdb->name ?? 'N/A' }}</td>
                                         <td class="px-3 py-2">
-                                            <a href="{{ route('exam.student-marksheet-pdf', ['studentId' => $stu->id]) }}" target="_blank"
+                                            <a href="{{ route('exam.exam20-student-mark-sheet-pdf', ['studentId' => $stu->id]) }}" target="_blank"
                                                class="inline-block px-3 py-1 bg-indigo-600 text-white rounded hover:bg-indigo-700">
                                                 Download Mark Sheet
                                             </a>

@@ -24,20 +24,20 @@
                 <div>
                     <p class="text-xs text-gray-500 uppercase tracking-wide font-medium mb-1">Exam Name</p>
                     <p class="font-semibold text-gray-900">
-                        {{ $distribution->examClassSubject->examDetail->examName->name ?? 'N/A' }}
+                        {{ $distribution['examClassSubject']['examDetail']['examName']['name'] ?? 'N/A' }}
                     </p>
                 </div>
                 <div>
                     <p class="text-xs text-gray-500 uppercase tracking-wide font-medium mb-1">Class / Section</p>
                     <p class="font-semibold text-gray-900">
-                        {{ $distribution->myclassSection->myclass->name ?? 'N/A' }}
-                        {{ $distribution->myclassSection->section->name ? ' - ' . $distribution->myclassSection->section->name : '' }}
+                        {{ $distribution['myclassSection']['myclass']['name'] ?? 'N/A' }}
+                        {{ $distribution['myclassSection']['section']['name'] ? ' - ' . $distribution['myclassSection']['section']['name'] : '' }}
                     </p>
                 </div>
                 <div>
                     <p class="text-xs text-gray-500 uppercase tracking-wide font-medium mb-1">Subject</p>
                     <p class="font-semibold text-gray-900">
-                        {{ $distribution->examClassSubject->subject->name ?? 'N/A' }}
+                        {{ $distribution['examClassSubject']['subject']['name'] ?? 'N/A' }}
                     </p>
                 </div>
             </div>

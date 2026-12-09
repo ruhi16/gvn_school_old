@@ -33,23 +33,23 @@
                             @foreach($dists as $dist)
                                 <tr class="hover:bg-gray-50">
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                        {{ $dist->examClassSubject->examDetail->examName->name ?? 'N/A' }}
+                                        {{ $dist['examClassSubject']['examDetail']['examName']['name'] ?? 'N/A' }}
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                        {{ $dist->examClassSubject->examDetail->examPart->name ?? '-' }} / 
-                                        {{ $dist->examClassSubject->examDetail->examMode->name ?? '-' }}
+                                        {{ $dist['examClassSubject']['examDetail']['examPart']['name'] ?? '-' }} / 
+                                        {{ $dist['examClassSubject']['examDetail']['examMode']['name'] ?? '-' }}
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                        {{ $dist->myclassSection->myclass->name ?? $dist->examClassSubject->myclass->name ?? 'N/A' }}
+                                        {{ $dist['myclassSection']['myclass']['name'] ?? $dist['examClassSubject']['myclass']['name'] ?? 'N/A' }}
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                        {{ $dist->myclassSection->section->name ?? 'All' }}
+                                        {{ $dist['myclassSection']['section']['name'] ?? 'All' }}
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">
-                                        {{ $dist->examClassSubject->subject->name ?? 'N/A' }}
+                                        {{ $dist['examClassSubject']['subject']['name'] ?? 'N/A' }}
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                        <a href="{{ route('subadmin.marks-entry.form', ['distributionId' => $dist->id]) }}" 
+                                        <a href="{{ route('subadmin.marks-entry.form', ['distributionId' => $dist['id']]) }}" 
                                            class="text-indigo-600 hover:text-indigo-900 bg-indigo-50 px-3 py-1 rounded-full text-xs">
                                             Enter Marks
                                         </a>
