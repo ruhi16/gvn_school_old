@@ -27,12 +27,14 @@ class Exam12ExamMarkRegisterComp2 extends Component
     public $selectedSubjectId = null;
     public $filteredSubjects = [];
     public $isValidationPassed = false;
+    public $showMergedView = false;
     
     // Computed
     public $classSections = [];
     public $examClassSubjects = [];
     public $students;
     public $marksData = [];
+    public $mergedExamParts = [];
 
     protected $listeners = ['refreshComponent' => '$refresh'];
 
@@ -65,7 +67,7 @@ class Exam12ExamMarkRegisterComp2 extends Component
         $this->filteredSubjects = [];
         $this->checkValidation();
         
-        if ($examNameId) {
+        if ($examNameId || $this->showMergedView) {
             $this->loadExamClassSubjects();
             $this->loadExamParts();
             $this->loadStudents();
@@ -89,6 +91,11 @@ class Exam12ExamMarkRegisterComp2 extends Component
         }
     }
 
+    public function updatedShowMergedView($value)
+    {
+        $this->toggleMergedView($value);
+    }
+
     public function setSelectedSubject($subjectId)
     {
         $this->selectedSubjectId = $subjectId;
@@ -102,6 +109,16 @@ class Exam12ExamMarkRegisterComp2 extends Component
         }
     }
 
+    public function toggleMergedView($value)
+    {
+        $this->showMergedView = $value;
+        $this->checkValidation();
+        $this->loadExamClassSubjects();
+        $this->loadExamParts();
+        $this->loadStudents();
+        $this->loadMarksData();
+    }
+
     public function resetFilters()
     {
         $this->selectedExamNameId = null;
@@ -110,9 +127,11 @@ class Exam12ExamMarkRegisterComp2 extends Component
         $this->filteredSubjects = [];
         $this->examClassSubjects = [];
         $this->examParts = [];
+        $this->mergedExamParts = [];
         $this->students = collect();
         $this->marksData = [];
         $this->isValidationPassed = false;
+        $this->showMergedView = false;
     }
 
     public function loadClassData()
@@ -132,27 +151,44 @@ class Exam12ExamMarkRegisterComp2 extends Component
 
     public function checkValidation()
     {
-        $this->isValidationPassed = !empty($this->selectedExamNameId) &&
-            !empty($this->selectedExamTypeId) &&
-            ($this->selectedSubjectId === 'all' || !empty($this->selectedSubjectId));
+        if ($this->showMergedView) {
+            $this->isValidationPassed = !empty($this->selectedExamTypeId) &&
+                ($this->selectedSubjectId === 'all' || !empty($this->selectedSubjectId));
+        } else {
+            $this->isValidationPassed = !empty($this->selectedExamNameId) &&
+                !empty($this->selectedExamTypeId) &&
+                ($this->selectedSubjectId === 'all' || !empty($this->selectedSubjectId));
+        }
     }
 
     public function loadFilteredSubjects()
     {
-        if (!$this->selectedExamNameId || !$this->selectedExamTypeId || !isset($this->classes[$this->activeTab])) {
+        if (!$this->selectedExamTypeId || !isset($this->classes[$this->activeTab])) {
             $this->filteredSubjects = [];
             return;
         }
 
         $classId = $this->classes[$this->activeTab]->id;
         
-        $this->filteredSubjects = Exam06ClassSubject::where('myclass_id', $classId)
-            ->whereHas('examDetail', function ($q) {
+        $query = Exam06ClassSubject::where('myclass_id', $classId)
+            ->with('subject');
+
+        if (!$this->showMergedView) {
+            if (!$this->selectedExamNameId) {
+                $this->filteredSubjects = [];
+                return;
+            }
+            $query->whereHas('examDetail', function ($q) {
                 $q->where('exam_name_id', $this->selectedExamNameId)
                     ->where('exam_type_id', $this->selectedExamTypeId);
-            })
-            ->with('subject')
-            ->get()
+            });
+        } else {
+            $query->whereHas('examDetail', function ($q) {
+                $q->where('exam_type_id', $this->selectedExamTypeId);
+            });
+        }
+
+        $this->filteredSubjects = $query->get()
             ->unique('subject_id')
             ->map(function ($item) {
                 return $item->subject;
@@ -163,7 +199,7 @@ class Exam12ExamMarkRegisterComp2 extends Component
 
     public function loadExamClassSubjects()
     {
-        if (!$this->selectedExamNameId || !$this->selectedExamTypeId || !isset($this->classes[$this->activeTab])) {
+        if (!$this->selectedExamTypeId || !isset($this->classes[$this->activeTab])) {
             $this->examClassSubjects = [];
             return;
         }
@@ -173,10 +209,20 @@ class Exam12ExamMarkRegisterComp2 extends Component
         $query = Exam06ClassSubject::where('myclass_id', $classId)
             ->with(['subject', 'examDetail.examName', 'examDetail.examType', 'examDetail.examPart', 'examDetail.examMode']);
 
-        $query->whereHas('examDetail', function ($q) {
-            $q->where('exam_name_id', $this->selectedExamNameId)
-                ->where('exam_type_id', $this->selectedExamTypeId);
-        });
+        if (!$this->showMergedView) {
+            if (!$this->selectedExamNameId) {
+                $this->examClassSubjects = [];
+                return;
+            }
+            $query->whereHas('examDetail', function ($q) {
+                $q->where('exam_name_id', $this->selectedExamNameId)
+                    ->where('exam_type_id', $this->selectedExamTypeId);
+            });
+        } else {
+            $query->whereHas('examDetail', function ($q) {
+                $q->where('exam_type_id', $this->selectedExamTypeId);
+            });
+        }
 
         if ($this->selectedSubjectId && $this->selectedSubjectId !== 'all') {
             $query->where('subject_id', $this->selectedSubjectId);
@@ -187,27 +233,40 @@ class Exam12ExamMarkRegisterComp2 extends Component
 
     public function loadExamParts()
     {
-        if (!$this->selectedExamNameId || !$this->selectedExamTypeId || !isset($this->classes[$this->activeTab])) {
+        if (!$this->selectedExamTypeId || !isset($this->classes[$this->activeTab])) {
             $this->examParts = [];
+            $this->mergedExamParts = [];
             return;
         }
 
         $classId = $this->classes[$this->activeTab]->id;
 
         $query = Exam05Detail::where('myclass_id', $classId)
-            ->with(['examName', 'examType', 'examPart', 'examMode']);
+            ->with(['examName', 'examType', 'examPart', 'examMode', 'examClassSubjects.subject']);
 
-        $query->where('exam_name_id', $this->selectedExamNameId)
-            ->where('exam_type_id', $this->selectedExamTypeId);
+        if (!$this->showMergedView) {
+            if (!$this->selectedExamNameId) {
+                $this->examParts = [];
+                $this->mergedExamParts = [];
+                return;
+            }
+            $query->where('exam_name_id', $this->selectedExamNameId);
+        }
 
-        if ($this->selectedSubjectId && $this->selectedSubjectId !== 'all') {
+        $query->where('exam_type_id', $this->selectedExamTypeId);
+
+        if (!$this->showMergedView && $this->selectedSubjectId && $this->selectedSubjectId !== 'all') {
             $examDetailIds = Exam06ClassSubject::where('myclass_id', $classId)
                 ->where('subject_id', $this->selectedSubjectId)
                 ->pluck('exam_detail_id');
             $query->whereIn('id', $examDetailIds);
         }
 
-        $this->examParts = $query->orderBy('exam_part_id')->get();
+        $this->examParts = $query->orderBy('exam_name_id')->orderBy('exam_part_id')->get();
+
+        if ($this->showMergedView) {
+            $this->mergedExamParts = $this->buildMergedExamParts();
+        }
     }
 
     public function loadStudents()
@@ -232,9 +291,73 @@ class Exam12ExamMarkRegisterComp2 extends Component
         $this->students = $allStudents;
     }
 
+    protected function buildMergedExamParts()
+    {
+        $subjects = $this->examClassSubjects->keyBy('subject_id');
+        
+        return $subjects->map(function ($examClassSubject, $subjectId) {
+            $subjectName = $examClassSubject->subject->name ?? 'N/A';
+            
+            $examNameGroups = $this->examParts->groupBy('exam_name_id')->map(function ($examNameParts, $examNameId) use ($subjectId) {
+                $examName = $examNameParts->first()->examName->name ?? 'N/A';
+                
+                $subjectParts = $examNameParts->filter(function ($part) use ($subjectId) {
+                    if ($part->examClassSubjects && $part->examClassSubjects->isNotEmpty()) {
+                        return $part->examClassSubjects->first()->subject_id == $subjectId;
+                    }
+                    return false;
+                })->sortBy('exam_part_id')->values();
+
+                if ($subjectParts->isEmpty()) {
+                    return null;
+                }
+
+                return [
+                    'exam_name_id' => (int)$examNameId,
+                    'exam_name' => $examName,
+                    'parts' => $subjectParts,
+                ];
+            })->filter()->sortBy('exam_name')->values();
+
+            return [
+                'subject_id' => (int)$subjectId,
+                'subject_name' => $subjectName,
+                'exam_names' => $examNameGroups,
+            ];
+        })->filter(function ($subject) {
+            return !$subject['exam_names']->isEmpty();
+        })->values();
+    }
+
+    public function debugMergedView()
+    {
+        if ($this->showMergedView) {
+            \Log::info('Merged View Debug', [
+                'examClassSubjects_count' => $this->examClassSubjects->count(),
+                'examParts_count' => $this->examParts->count(),
+                'mergedExamParts_count' => $this->mergedExamParts->count(),
+                'examClassSubjects_subjects' => $this->examClassSubjects->pluck('subject.name')->toArray(),
+                'examParts_examNames' => $this->examParts->pluck('examName.name')->unique()->toArray(),
+                'examParts_withSubjects' => $this->examParts->map(function($p) {
+                    return [
+                        'id' => $p->id,
+                        'exam_name' => $p->examName->name ?? 'N/A',
+                        'part' => $p->examPart->name ?? 'N/A',
+                        'subjects' => $p->examClassSubjects->pluck('subject.name')->toArray(),
+                    ];
+                })->toArray(),
+            ]);
+        }
+    }
+
     public function loadMarksData()
     {
-        if (!$this->selectedExamNameId || !$this->selectedExamTypeId || $this->students->isEmpty()) {
+        if (!$this->selectedExamTypeId || $this->students->isEmpty()) {
+            $this->marksData = [];
+            return;
+        }
+
+        if (!$this->showMergedView && !$this->selectedExamNameId) {
             $this->marksData = [];
             return;
         }
@@ -275,6 +398,7 @@ class Exam12ExamMarkRegisterComp2 extends Component
 
     public function render()
     {
+        $this->debugMergedView();
         $studentsBySection = [];
         foreach ($this->classSections as $classSection) {
             $studentsBySection[$classSection->id] = $this->getStudentsBySection($classSection->id);
@@ -288,11 +412,26 @@ class Exam12ExamMarkRegisterComp2 extends Component
             foreach ($sectionStudents as $student) {
                 $studentId = $student->id;
                 $marksTable[$sectionId][$studentId] = [];
-                foreach ($this->examClassSubjects as $examClassSubject) {
-                    $marksTable[$sectionId][$studentId][$examClassSubject->id] = [];
-                    foreach ($this->examParts as $examPart) {
-                        $key = $sectionId . '_' . $studentId . '_' . $examClassSubject->id . '_' . $examPart->id;
-                        $marksTable[$sectionId][$studentId][$examClassSubject->id][$examPart->id] = $this->marksData[$key] ?? ['marks' => null, 'is_absent' => false, 'grade' => null];
+                if ($this->showMergedView) {
+                    foreach ($this->mergedExamParts as $subjectGroup) {
+                        $marksTable[$sectionId][$studentId][$subjectGroup['subject_id']] = [];
+                        foreach ($subjectGroup['exam_names'] as $examNameGroup) {
+                            $marksTable[$sectionId][$studentId][$subjectGroup['subject_id']][$examNameGroup['exam_name_id']] = [];
+                            foreach ($examNameGroup['parts'] as $examPart) {
+                                $ecs = $this->examClassSubjects->firstWhere('subject_id', $subjectGroup['subject_id']);
+                                $examClassSubjectId = $ecs ? $ecs->id : 0;
+                                $key = $sectionId . '_' . $studentId . '_' . $examClassSubjectId . '_' . $examPart->id;
+                                $marksTable[$sectionId][$studentId][$subjectGroup['subject_id']][$examNameGroup['exam_name_id']][$examPart->id] = $this->marksData[$key] ?? ['marks' => null, 'is_absent' => false, 'grade' => null];
+                            }
+                        }
+                    }
+                } else {
+                    foreach ($this->examClassSubjects as $examClassSubject) {
+                        $marksTable[$sectionId][$studentId][$examClassSubject->id] = [];
+                        foreach ($this->examParts as $examPart) {
+                            $key = $sectionId . '_' . $studentId . '_' . $examClassSubject->id . '_' . $examPart->id;
+                            $marksTable[$sectionId][$studentId][$examClassSubject->id][$examPart->id] = $this->marksData[$key] ?? ['marks' => null, 'is_absent' => false, 'grade' => null];
+                        }
                     }
                 }
             }
@@ -303,11 +442,14 @@ class Exam12ExamMarkRegisterComp2 extends Component
             'examNames' => $this->examNames,
             'examTypes' => $this->examTypes,
             'examParts' => $this->examParts,
+            'mergedExamParts' => $this->mergedExamParts,
             'classSections' => $this->classSections,
             'examClassSubjects' => $this->examClassSubjects,
             'filteredSubjects' => $this->filteredSubjects,
             'studentsBySection' => $studentsBySection,
             'marksTable' => $marksTable,
+            'showMergedView' => $this->showMergedView,
+            'selectedExamNameId' => $this->selectedExamNameId,
         ]);
     }
 }

@@ -91,4 +91,9 @@ class Exam05Detail extends Model
     {
         return $this->hasMany(Exam10MarksEntry::class, 'exam_detail_id');
     }
+
+    public function examClassSubjects()
+    {
+        return $this->hasMany(Exam06ClassSubject::class, 'exam_detail_id');
+    }
 }

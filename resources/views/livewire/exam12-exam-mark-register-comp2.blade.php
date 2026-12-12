@@ -41,25 +41,39 @@
         <div class="mb-6 bg-gray-50 p-4 rounded-lg border @if($isValidationPassed) border-green-200 @else border-red-200 @endif">
             <div class="flex space-x-4">
                 <div class="flex-1">
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Exam Name @if(!$selectedExamNameId)<span class="text-red-500">*</span>@endif</label>
+                    @php
+                        $examNameRequired = !$selectedExamNameId && !$showMergedView;
+                        $examNameBorderClass = $examNameRequired ? 'border-red-300' : 'border-green-300';
+                        $examNameDisabled = $showMergedView;
+                    @endphp
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Exam Name @if($examNameRequired)<span class="text-red-500">*</span>@endif</label>
                     <select 
                         wire:model="selectedExamNameId"
                         wire:change="setSelectedExamName($event.target.value)"
-                        class="w-full px-3 py-2 border @if(!$selectedExamNameId) border-red-300 @else border-green-300 @endif rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                        class="w-full px-3 py-2 border {{ $examNameBorderClass }} rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 @if($examNameDisabled) opacity-50 cursor-not-allowed @endif"
+                        @if($examNameDisabled) disabled @endif
                     >
                         <option value="">-- Select Exam Name --</option>
                         @foreach($examNames as $examName)
                             <option value="{{ $examName->id }}">{{ $examName->name }}</option>
                         @endforeach
                     </select>
+                    @if($showMergedView)
+                        <p class="mt-1 text-xs text-gray-500">Disabled in Merged View (shows all exam names)</p>
+                    @endif
                 </div>
                 <div class="flex-1">
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Exam Type @if($selectedExamNameId && !$selectedExamTypeId)<span class="text-red-500">*</span>@endif</label>
+                    @php
+                        $showExamTypeRequired = (!$showMergedView && $selectedExamNameId) || $showMergedView;
+                        $examTypeBorderClass = $showExamTypeRequired ? (!$selectedExamTypeId ? 'border-red-300' : 'border-green-300') : 'border-gray-300';
+                        $examTypeDisabled = !$showMergedView && !$selectedExamNameId;
+                    @endphp
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Exam Type @if($showExamTypeRequired && !$selectedExamTypeId)<span class="text-red-500">*</span>@endif</label>
                     <select 
                         wire:model="selectedExamTypeId"
                         wire:change="setSelectedExamType($event.target.value)"
-                        class="w-full px-3 py-2 border @if($selectedExamNameId && !$selectedExamTypeId) border-red-300 @else border-@if($selectedExamTypeId) green-300 @else gray-300 @endif @endif rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 @if(!$selectedExamNameId) opacity-50 cursor-not-allowed @endif"
-                        @if(!$selectedExamNameId) disabled @endif
+                        class="w-full px-3 py-2 border {{ $examTypeBorderClass }} rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 @if($examTypeDisabled) opacity-50 cursor-not-allowed @endif"
+                        @if($examTypeDisabled) disabled @endif
                     >
                         <option value="">-- Select Exam Type --</option>
                         @foreach($examTypes as $examType)
@@ -67,26 +81,35 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="flex-1">
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Subject @if($selectedExamTypeId && !$selectedSubjectId)<span class="text-red-500">*</span>@endif</label>
-                    <select 
-                        wire:model="selectedSubjectId"
-                        wire:change="setSelectedSubject($event.target.value)"
-                        class="w-full px-3 py-2 border @if($selectedExamTypeId && !$selectedSubjectId) border-red-300 @else border-@if($selectedSubjectId) green-300 @else gray-300 @endif @endif rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 @if(!$selectedExamTypeId) opacity-50 cursor-not-allowed @endif"
-                        @if(!$selectedExamTypeId) disabled @endif
-                    >
-                        <option value="">-- Select Subject --</option>
-                        <option value="all">-- All Subjects --</option>
-                        @foreach($filteredSubjects as $subject)
-                            <option value="{{ $subject->id }}">{{ $subject->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
+            <div class="flex-1">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Subject @if($selectedExamTypeId && !$selectedSubjectId)<span class="text-red-500">*</span>@endif</label>
+                <select 
+                    wire:model="selectedSubjectId"
+                    wire:change="setSelectedSubject($event.target.value)"
+                    class="w-full px-3 py-2 border @if($selectedExamTypeId && !$selectedSubjectId) border-red-300 @else border-@if($selectedSubjectId) green-300 @else gray-300 @endif @endif rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 @if(!$selectedExamTypeId) opacity-50 cursor-not-allowed @endif"
+                    @if(!$selectedExamTypeId) disabled @endif
+                >
+                    <option value="">-- Select Subject --</option>
+                    <option value="all">-- All Subjects --</option>
+                    @foreach($filteredSubjects as $subject)
+                        <option value="{{ $subject->id }}">{{ $subject->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="flex-1 flex items-end">
+                <label class="flex items-center space-x-2 cursor-pointer">
+                    <input type="checkbox" wire:model="showMergedView" wire:change="toggleMergedView($event.target.checked)" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                    <span class="text-sm font-medium text-gray-700">Show All Exam Names (Merged)</span>
+                </label>
+            </div>
             </div>
 
+            @php
+                $validationTextClass = (!$selectedExamNameId && !$showMergedView) ? 'text-red-600' : (!$selectedExamTypeId ? 'text-yellow-600' : 'text-yellow-600');
+            @endphp
             @if(!$isValidationPassed)
-                <div class="mt-2 text-sm @if(!$selectedExamNameId) text-red-600 @else @if(!$selectedExamTypeId) text-yellow-600 @else text-yellow-600 @endif @endif">
-                    @if(!$selectedExamNameId)
+                <div class="mt-2 text-sm {{ $validationTextClass }}">
+                    @if(!$showMergedView && !$selectedExamNameId)
                         <svg class="inline-block w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
                         Please select an exam name to enable exam type selection.
                     @elseif(!$selectedExamTypeId)
@@ -120,68 +143,192 @@
                                     $sectionStudents = $studentsBySection[$classSection->id] ?? collect();
                                 @endphp
 
-                                @if(count($sectionStudents) > 0)
-                                    <table class="min-w-full divide-y divide-gray-200">
-                                        <thead class="bg-gray-50">
-                                            <tr>
-                                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-0 bg-gray-50 z-10 border-r border-gray-200">
-                                                    Student
-                                                </th>
-                                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-48 bg-gray-50 z-10 border-r border-gray-200">
-                                                    Roll No
-                                                </th>
-                                                
-                                                @foreach($examClassSubjects as $examClassSubject)
-                                                    @foreach($examParts as $examPart)
-                                                        <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider bg-blue-50 border border-gray-200 min-w-[80px]">
-                                                            {{ $examClassSubject->subject ? $examClassSubject->subject->name : 'N/A' }}<br>
-                                                            <span class="text-[10px] text-gray-600">{{ $examPart->examPart ? $examPart->examPart->name : 'N/A' }}</span>
-                                                            <span class="text-[10px] text-gray-600">({{ $examPart->examMode ? $examPart->examMode->name : 'N/A' }})</span>
-                                                        </th>
-                                                    @endforeach
-                                                @endforeach
-                                            </tr>
-                                        </thead>
-
-                                        <tbody class="bg-white divide-y divide-gray-200">
-                                            @foreach($sectionStudents as $student)
-                                                <tr class="hover:bg-gray-50">
-                                                    <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 sticky left-0 bg-white z-10 border-r border-gray-200">
-                                                        <div class="flex items-center">
-                                                            <div class="flex-shrink-0 h-8 w-8 bg-blue-100 rounded-full flex items-center justify-center">
-                                                                <span class="text-blue-800 font-medium text-sm">{{ $student->roll_no ?? 'N/A' }}</span>
-                                                            </div>
-                                                            <div class="ml-3">
-                                                                <div class="font-medium text-gray-900">{{ $student->studentdb ? $student->studentdb->name : 'N/A' }}</div>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600 sticky left-48 bg-white z-10 border-r border-gray-200">
-                                                        {{ $student->roll_no ?? 'N/A' }}
-                                                    </td>
-
-                                                    @foreach($examClassSubjects as $examClassSubject)
-                                                        @foreach($examParts as $examPart)
+                                 @if(count($sectionStudents) > 0)
+                                     <table class="min-w-full divide-y divide-gray-200">
+<thead class="bg-gray-50">
+                                               <tr>
+                                                   <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-0 bg-gray-50 z-10 border-r border-gray-200">
+                                                       Student
+                                                   </th>
+                                                   <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-48 bg-gray-50 z-10 border-r border-gray-200">
+                                                       Roll No
+                                                   </th>
+                                                   @if(!$showMergedView)
+                                                   <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-96 bg-gray-50 z-10 border-r border-gray-200">
+                                                       Exam Name
+                                                   </th>
+                                                   @endif
+                                                   @if($showMergedView)
+                                                   <th rowspan="3" class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider bg-yellow-50 border border-gray-200 sticky left-96 bg-yellow-50 z-10 border-r border-gray-200">
+                                                       Exam
+                                                   </th>
+                                                   @endif
+                                                   
+                                                   @if($showMergedView && !empty($mergedExamParts))
+                                                        @foreach($mergedExamParts as $subjectGroup)
                                                             @php
-                                                                $marksInfo = $marksTable[$student->myclass_section_id][$student->id][$examClassSubject->id][$examPart->id] ?? ['marks' => null, 'is_absent' => false, 'grade' => null];
+                                                                $totalPartsInSubject = $subjectGroup['exam_names']->sum(fn($e) => count($e['parts'] ?? []));
                                                             @endphp
-                                                            <td class="px-3 py-2 text-center text-sm border border-gray-200">
-                                                                @if($marksInfo['is_absent'])
-                                                                    <span class="text-red-600 font-medium">AB</span>
-                                                                @elseif($marksInfo['marks'] !== null)
-                                                                    <span class="text-gray-900 font-medium">{{ $marksInfo['marks'] }}</span>
-                                                                    @if($marksInfo['grade'])
-                                                                        <br><span class="text-xs text-green-600 font-medium">{{ $marksInfo['grade'] }}</span>
-                                                                    @endif
-                                                                @else
-                                                                    <span class="text-gray-400 text-xs">--</span>
-                                                                @endif
-                                                            </td>
+                                                            <th colspan="{{ $totalPartsInSubject }}" class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider bg-blue-100 border border-gray-200">
+                                                                {{ $subjectGroup['subject_name'] ?? 'N/A' }}
+                                                            </th>
                                                         @endforeach
+                                                    @else
+                                                      @foreach($examClassSubjects as $examClassSubject)
+                                                          @foreach($examParts as $examPart)
+                                                              <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider bg-blue-50 border border-gray-200 min-w-[80px]">
+                                                                  {{ $examClassSubject->subject ? $examClassSubject->subject->name : 'N/A' }}<br>
+                                                                  <span class="text-[10px] text-gray-600">{{ $examPart->examPart ? $examPart->examPart->name : 'N/A' }}</span>
+                                                                  <span class="text-[10px] text-gray-600">({{ $examPart->examMode ? $examPart->examMode->name : 'N/A' }})</span>
+                                                              </th>
+                                                          @endforeach
+                                                      @endforeach
+                                                  @endif
+                                              </tr>
+                                                @if($showMergedView && !empty($mergedExamParts))
+                                                <tr>
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-0 bg-gray-50 z-10 border-r border-gray-200 border-t"></th>
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-48 bg-gray-50 z-10 border-r border-gray-200 border-t"></th>
+                                                    @foreach($mergedExamParts as $subjectGroup)
+                                                        @if(!empty($subjectGroup['exam_names']))
+                                                            @foreach($subjectGroup['exam_names'] as $examNameGroup)
+                                                                <th colspan="{{ count($examNameGroup['parts'] ?? []) }}" class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider bg-blue-50 border border-gray-200 border-t">
+                                                                    {{ $examNameGroup['exam_name'] ?? 'N/A' }}
+                                                                </th>
+                                                            @endforeach
+                                                        @endif
                                                     @endforeach
                                                 </tr>
-                                            @endforeach
-                                        </tbody>
+                                                <tr>
+                                                    <th class="px-4 py-1 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-0 bg-gray-50 z-10 border-r border-gray-200 border-t"></th>
+                                                    <th class="px-4 py-1 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-48 bg-gray-50 z-10 border-r border-gray-200 border-t"></th>
+                                                    @foreach($mergedExamParts as $subjectGroup)
+                                                        @if(!empty($subjectGroup['exam_names']))
+                                                            @foreach($subjectGroup['exam_names'] as $examNameGroup)
+                                                                @if(!empty($examNameGroup['parts']))
+                                                                    @foreach($examNameGroup['parts'] as $examPart)
+                                                                        <th class="px-3 py-1 text-center text-xs font-medium text-gray-500 uppercase tracking-wider bg-blue-50 border border-gray-200 min-w-[80px] border-t">
+                                                                            <span class="text-[10px] text-gray-600">{{ $examPart->examPart ? $examPart->examPart->name : 'N/A' }}</span>
+                                                                            <span class="text-[10px] text-gray-600">({{ $examPart->examMode ? $examPart->examMode->name : 'N/A' }})</span>
+                                                                        </th>
+                                                                    @endforeach
+                                                                @endif
+                                                            @endforeach
+                                                        @endif
+                                                    @endforeach
+                                                </tr>
+                                                @endif
+                                          </thead>
+
+<tbody class="bg-white divide-y divide-gray-200">
+                                              @foreach($sectionStudents as $student)
+                                                  <tr class="hover:bg-gray-50">
+                                                      <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 sticky left-0 bg-white z-10 border-r border-gray-200">
+                                                          <div class="flex items-center">
+                                                              <div class="flex-shrink-0 h-8 w-8 bg-blue-100 rounded-full flex items-center justify-center">
+                                                                  <span class="text-blue-800 font-medium text-sm">{{ $student->roll_no ?? 'N/A' }}</span>
+                                                              </div>
+                                                              <div class="ml-3">
+                                                                  <div class="font-medium text-gray-900">{{ $student->studentdb ? $student->studentdb->name : 'N/A' }}</div>
+                                                              </div>
+                                                          </div>
+                                                      </td>
+                                                       <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600 sticky left-48 bg-white z-10 border-r border-gray-200">
+                                                           {{ $student->roll_no ?? 'N/A' }}
+                                                       </td>
+@if(!$showMergedView)
+                                                        <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900 font-medium sticky left-96 bg-white z-10 border-r border-gray-200">
+                                                            {{ $selectedExamNameId ? ($examNames->where('id', $selectedExamNameId)->first()->name ?? 'N/A') : 'N/A' }}
+                                                        </td>
+                                                        @endif
+                                                       @if($showMergedView)
+                                                        @php
+                                                            $studentExamNames = [];
+                                                            if (!empty($mergedExamParts)) {
+                                                                foreach ($mergedExamParts as $subjectGroup) {
+                                                                    if (!empty($subjectGroup['exam_names'])) {
+                                                                        foreach ($subjectGroup['exam_names'] as $examNameGroup) {
+                                                                            if (!empty($examNameGroup['parts'])) {
+                                                                                foreach ($examNameGroup['parts'] as $examPart) {
+                                                                                    $examNameId = $examNameGroup['exam_name_id'] ?? 0;
+                                                                                    $subjectId = $subjectGroup['subject_id'] ?? 0;
+                                                                                    $examPartId = $examPart->id ?? 0;
+                                                                                    $marksInfo = $marksTable[$student->myclass_section_id][$student->id][$subjectId][$examNameId][$examPartId] ?? ['marks' => null, 'is_absent' => false, 'grade' => null];
+                                                                                    if ($marksInfo['marks'] !== null || $marksInfo['is_absent']) {
+                                                                                        $studentExamNames[] = $examNameGroup['exam_name'] ?? 'N/A';
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                            $uniqueExamNames = array_unique($studentExamNames);
+                                                        @endphp
+                                                        <td class="px-4 py-3 whitespace-normal text-sm text-gray-900 font-medium bg-yellow-50 border border-gray-200 sticky left-96 bg-yellow-50 z-10 border-r border-gray-200 min-w-[120px]">
+                                                            @if(count($uniqueExamNames) > 0)
+                                                                {{ implode(', ', $uniqueExamNames) }}
+                                                            @else
+                                                                <span class="text-gray-400 text-xs">--</span>
+                                                            @endif
+                                                        </td>
+                                                        @endif
+
+                                                         @if($showMergedView)
+                                                             @if(!empty($mergedExamParts))
+                                                                 @foreach($mergedExamParts as $subjectGroup)
+                                                                     @if(!empty($subjectGroup['exam_names']))
+                                                                         @foreach($subjectGroup['exam_names'] as $examNameGroup)
+                                                                             @if(!empty($examNameGroup['parts']))
+                                                                                 @foreach($examNameGroup['parts'] as $examPart)
+                                                                                     @php
+                                                                                         $examNameId = $examNameGroup['exam_name_id'] ?? 0;
+                                                                                         $subjectId = $subjectGroup['subject_id'] ?? 0;
+                                                                                         $examPartId = $examPart->id ?? 0;
+                                                                                         $marksInfo = $marksTable[$student->myclass_section_id][$student->id][$subjectId][$examNameId][$examPartId] ?? ['marks' => null, 'is_absent' => false, 'grade' => null];
+                                                                                     @endphp
+                                                                                     <td class="px-3 py-2 text-center text-sm border border-gray-200">
+                                                                                         @if($marksInfo['is_absent'])
+                                                                                             <span class="text-red-600 font-medium">AB</span>
+                                                                                         @elseif($marksInfo['marks'] !== null)
+                                                                                             <span class="text-gray-900 font-medium">{{ $marksInfo['marks'] }}</span>
+                                                                                             @if($marksInfo['grade'])
+                                                                                                 <br><span class="text-xs text-green-600 font-medium">{{ $marksInfo['grade'] }}</span>
+                                                                                             @endif
+                                                                                         @else
+                                                                                             <span class="text-gray-400 text-xs">--</span>
+                                                                                         @endif
+                                                                                     </td>
+                                                                                 @endforeach
+                                                                             @endif
+                                                                         @endforeach
+                                                                     @endif
+                                                                 @endforeach
+                                                             @endif
+                                                         @else
+                                                         @foreach($examClassSubjects as $examClassSubject)
+                                                             @foreach($examParts as $examPart)
+                                                                 @php
+                                                                     $marksInfo = $marksTable[$student->myclass_section_id][$student->id][$examClassSubject->id][$examPart->id] ?? ['marks' => null, 'is_absent' => false, 'grade' => null];
+                                                                 @endphp
+                                                                 <td class="px-3 py-2 text-center text-sm border border-gray-200">
+                                                                     @if($marksInfo['is_absent'])
+                                                                         <span class="text-red-600 font-medium">AB</span>
+                                                                     @elseif($marksInfo['marks'] !== null)
+                                                                         <span class="text-gray-900 font-medium">{{ $marksInfo['marks'] }}</span>
+                                                                         @if($marksInfo['grade'])
+                                                                             <br><span class="text-xs text-green-600 font-medium">{{ $marksInfo['grade'] }}</span>
+                                                                         @endif
+                                                                     @else
+                                                                         <span class="text-gray-400 text-xs">--</span>
+                                                                     @endif
+                                                                 </td>
+                                                             @endforeach
+                                                         @endforeach
+                                                     @endif
+                                                 </tr>
+                                             @endforeach
+                                         </tbody>
                                     </table>
                                 @else
                                     <div class="text-center py-12">
@@ -250,7 +397,12 @@
     <!-- Footer Info -->
     <div class="mt-6 text-sm text-gray-500 text-center">
         @if($isValidationPassed)
-            Showing marks register for {{ count($classSections) }} section(s), {{ count($examClassSubjects) }} subject(s), {{ count($examParts) }} exam part(s)
+            Showing marks register for {{ count($classSections) }} section(s), {{ count($examClassSubjects) }} subject(s)
+            @if($showMergedView)
+                , {{ count($mergedExamParts) }} subject(s) with {{ $mergedExamParts->sum(fn($s) => $s['exam_names']->sum(fn($e) => count($e['parts'] ?? [])) ?? 0) }} exam part(s) (Merged View)
+            @else
+                , {{ count($examParts) }} exam part(s)
+            @endif
         @else
             Configure filters above to view the marks register
         @endif
