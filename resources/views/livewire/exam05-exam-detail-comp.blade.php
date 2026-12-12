@@ -101,13 +101,13 @@
                                         <td class="px-2 py-2 whitespace-nowrap text-sm text-gray-700 text-center border border-gray-200 bg-white">
                                             <div class="flex flex-col items-center space-y-2">
                                                 <label class="inline-flex items-center space-x-2">
-                                                    <input type="checkbox" wire:model="matrix.{{ $cellKey }}.enabled" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                                                    <input type="checkbox" wire:model.defer="matrix.{{ $cellKey }}.enabled" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
                                                     <span class="text-xs text-gray-600">Enable</span>
                                                 </label>
                                                 <div class="flex flex-wrap items-center justify-center gap-2">
                                                     @foreach($modes as $mode)
                                                         <label class="inline-flex items-center space-x-1">
-                                                            <input type="radio" name="mode_{{ $cellKey }}" value="{{ $mode->id }}" wire:model="matrix.{{ $cellKey }}.mode_id" class="h-3 w-3 text-purple-600 border-gray-300 focus:ring-purple-500" @if(!$enabled) disabled @endif>
+                                                            <input type="radio" name="mode_{{ $cellKey }}" value="{{ $mode->id }}" wire:model.defer="matrix.{{ $cellKey }}.mode_id" class="h-3 w-3 text-purple-600 border-gray-300 focus:ring-purple-500" @if(!($matrix[$cellKey]['enabled'] ?? false)) disabled @endif>
                                                             <span class="text-[11px] text-gray-600">{{ $mode->name }}</span>
                                                         </label>
                                                     @endforeach

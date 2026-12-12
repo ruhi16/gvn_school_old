@@ -278,7 +278,7 @@
                     @livewire('exam10-exam-marks-entry-comp')
 
                 @elseif($currentComponent === 'marks_entry.mark_register')
-                    @livewire('exam12-exam-mark-register-comp')
+                    @livewire('exam12-exam-mark-register-comp2')
 
                 @elseif($currentComponent === 'marks_entry.teacher_marks_entry')
                     @livewire('exam15-teacher-marks-entry-comp')

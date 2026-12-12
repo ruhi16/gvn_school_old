@@ -63,15 +63,27 @@
                     <span class="ml-2 px-2 py-1 text-sm bg-blue-100 text-blue-800 rounded-full">{{ $unassignedStudents->count() }}</span>
                 </h3>
 
-                @if($unassignedStudents->count() > 0 && $selectedClass && $selectedSection && $selectedSession)
-                    <button wire:click="openAssignModal"
-                            class="inline-flex items-center px-4 py-2 bg-blue-600 border border-transparent rounded-md font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+                <button wire:click="openAssignModal"
+                        :disabled="$unassignedStudents->count() == 0 || !$selectedClass || !$selectedSection || !$selectedSession"
+                        class="inline-flex items-center px-4 py-2 border border-transparent rounded-md font-semibold text-white focus:outline-none focus:ring-2 focus:ring-offset-2
+                            {{ ($unassignedStudents->count() == 0 || !$selectedClass || !$selectedSection || !$selectedSession) 
+                                ? 'bg-gray-400 cursor-not-allowed' 
+                                : 'bg-blue-600 hover:bg-blue-700 focus:ring-blue-500' }}">
                         <svg class="-ml-1 mr-2 h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
                             <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
                         </svg>
                         Assign Roll Numbers
                     </button>
-                @endif
+                    
+                    @if($unassignedStudents->count() == 0 || !$selectedClass || !$selectedSection || !$selectedSession)
+                        <span class="ml-3 text-sm text-gray-500">
+                            @if(!$selectedClass || !$selectedSection || !$selectedSession)
+                                Select Class, Section & Session to enable
+                            @else
+                                No unassigned students found
+                            @endif
+                        </span>
+                    @endif
             </div>
 
             @if(!$selectedClass || !$selectedSection || !$selectedSession)
@@ -89,7 +101,9 @@
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Father's Name</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Class</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Section</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Roll No</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Admission Date</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Action</th>
                             </tr>
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-200">
@@ -100,8 +114,18 @@
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ $student->name }}</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ $student->fname }}</td>
                                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ $student->myclass->name ?? 'N/A' }}</td>
-                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ $student->sections->name ?? 'N/A' }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ $student->admDate ? \Carbon\Carbon::parse($student->admDate)->format('d M Y') : '-' }}</td>
+                                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ $student->sections->name ?? 'N/A' }}</td>
+                                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ $student->roll_no ?? 'N/A' }}</td>
+                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ $student->admDate ? \Carbon\Carbon::parse($student->admDate)->format('d M Y') : '-' }}</td>
+                                     <td class="px-6 py-4 whitespace-nowrap">
+                                         <button wire:click="openSingleAssignModal({{ $student->id }})"
+                                                 class="inline-flex items-center px-3 py-1.5 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 transition-colors">
+                                             <svg class="-ml-0.5 mr-1.5 h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                                 <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
+                                             </svg>
+                                             Assign Roll No
+                                         </button>
+                                     </td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -136,6 +160,7 @@
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Father's Name</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Class</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Section</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Roll No</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                             </tr>
                         </thead>
@@ -148,6 +173,7 @@
                                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ $studentcr->studentdb->fname ?? 'N/A' }}</td>
                                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ $studentcr->myclass->name ?? 'N/A' }}</td>
                                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ $studentcr->section->name ?? 'N/A' }}</td>
+                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ $studentcr->roll_no ?? 'N/A' }}</td>
                                     <td class="px-6 py-4 whitespace-nowrap">
                                         <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full
                                             {{ $studentcr->crstatus === 'active' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">
@@ -201,14 +227,26 @@
                                     Confirm Roll Number Assignment
                                 </h3>
                                 <div class="mt-2 text-gray-600">
-                                    <p class="mb-4">This will assign roll numbers to <strong>{{ $unassignedStudents->count() }}</strong> newly admitted students for:</p>
-                                     <ul class="list-disc list-inside space-y-1">
-                                         <li>Class: {{ $classes->where('id', $selectedClass)->first()->name ?? 'N/A' }}</li>
-                                         <li>Section: {{ $sections->where('id', $selectedSection)->first()->name ?? 'N/A' }}</li>
-                                         <li>Session: {{ $sessions->where('id', $selectedSession)->first()->name ?? 'N/A' }}</li>
-                                     </ul>
-                                    <p class="mt-4 text-sm text-yellow-600">Roll numbers will be assigned sequentially starting from the next available number.</p>
-                                </div>
+                                     <p class="mb-4">This will assign roll numbers to <strong>{{ $unassignedStudents->count() }}</strong> newly admitted students for:</p>
+                                      <ul class="list-disc list-inside space-y-1">
+                                          <li>Class: {{ $classes->where('id', $selectedClass)->first()->name ?? 'N/A' }}</li>
+                                          <li>Section: {{ $sections->where('id', $selectedSection)->first()->name ?? 'N/A' }}</li>
+                                          <li>Session: {{ $sessions->where('id', $selectedSession)->first()->name ?? 'N/A' }}</li>
+                                      </ul>
+                                     <div class="mt-4">
+                                         <label for="startingRollNo" class="block text-sm font-medium text-gray-700 mb-1">
+                                             Starting Roll Number (Optional)
+                                         </label>
+                                         <input type="number"
+                                                wire:model.debounce.300ms="startingRollNo"
+                                                id="startingRollNo"
+                                                min="1"
+                                                class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                                                placeholder="Leave empty for auto-sequential">
+                                         <p class="mt-2 text-sm text-gray-500">Leave empty to auto-assign from next available number, or enter a specific starting number.</p>
+                                     </div>
+                                     <p class="mt-4 text-sm text-yellow-600">Roll numbers will be assigned sequentially starting from the specified number (or next available if left empty).</p>
+                                 </div>
                             </div>
                         </div>
                     </div>
@@ -219,6 +257,75 @@
                             {{ $assigningRollNo ? 'Assigning...' : 'Confirm & Assign' }}
                         </button>
                         <button wire:click="closeAssignModal"
+                                class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">
+                            Cancel
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <!-- Single Student Assign Roll Number Modal -->
+    @if($showSingleAssignModal)
+        <div class="fixed inset-0 z-50 overflow-y-auto" wire:keydown.escape.window="closeSingleAssignModal">
+            <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+                <div class="fixed inset-0 transition-opacity" aria-hidden="true" wire:click="closeSingleAssignModal">
+                    <div class="absolute inset-0 bg-gray-500 opacity-75"></div>
+                </div>
+
+                <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+                <div class="inline-block w-full max-w-md p-6 my-8 overflow-hidden text-left align-bottom transition-all transform bg-white shadow-xl rounded-lg sm:my-8 sm:align-middle sm:max-w-lg" role="dialog" aria-modal="true" aria-labelledby="single-modal-headline">
+                    <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                        <div class="sm:flex sm:items-start">
+                            <div class="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left w-full">
+                                <h3 class="text-2xl leading-6 font-bold text-gray-900 mb-4" id="single-modal-headline">
+                                    Assign Roll Number
+                                </h3>
+                                @php
+                                    $student = $singleAssignStudentId ? \App\Models\Studentdb::find($singleAssignStudentId) : null;
+                                @endphp
+                                @if($student)
+                                    <div class="mb-4 p-3 bg-gray-50 rounded-lg">
+                                        <p class="text-sm text-gray-600"><strong>Student:</strong> {{ $student->name }} ({{ $student->studentid }})</p>
+                                        <p class="text-sm text-gray-600"><strong>Class:</strong> {{ $student->myclass->name ?? 'N/A' }}</p>
+                                        <p class="text-sm text-gray-600"><strong>Section:</strong> {{ $student->sections->name ?? 'N/A' }}</p>
+                                    </div>
+                                @endif
+                                <div class="mt-2 text-gray-600">
+                                    <label for="singleAssignRollNo" class="block text-sm font-medium text-gray-700 mb-1">
+                                        Roll Number <span class="text-red-500">*</span>
+                                    </label>
+                                    <input type="number"
+                                           wire:model.debounce.300ms="singleAssignRollNo"
+                                           id="singleAssignRollNo"
+                                           min="1"
+                                           class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 sm:text-sm"
+                                           placeholder="Enter unique roll number">
+                                    @if($student)
+                                        @php
+                                            $lastRollNo = \App\Models\Studentcr::where('myclass_id', $student->stclass_id)
+                                                ->where('section_id', $student->stsection_id)
+                                                ->where('session_id', $selectedSession)
+                                                ->max('roll_no');
+                                            $nextAuto = ($lastRollNo ?? 0) + 1;
+                                        @endphp
+                                        <p class="mt-2 text-sm text-gray-500">Next auto roll number: <strong>{{ $nextAuto }}</strong>. Enter a unique value.</p>
+                                    @endif
+                                    @error('singleAssignRollNo')
+                                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                        <button wire:click="assignSingleRollNo"
+                                :disabled="singleAssigningRollNo"
+                                class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-green-600 text-base font-medium text-white hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:ml-3 sm:w-auto sm:text-sm disabled:opacity-50">
+                            {{ $singleAssigningRollNo ? 'Assigning...' : 'Assign Roll Number' }}
+                        </button>
+                        <button wire:click="closeSingleAssignModal"
                                 class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm">
                             Cancel
                         </button>

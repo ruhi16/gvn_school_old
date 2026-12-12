@@ -4,6 +4,7 @@ namespace App\Http\Livewire;
 
 use Livewire\Component;
 use Livewire\WithPagination;
+use Illuminate\Support\Str;
 use App\Models\Exam05Detail;
 use App\Models\Exam01Name;
 use App\Models\Myclass;
@@ -132,7 +133,8 @@ class Exam05ExamDetailComp extends Component
     
     public function buildMatrix()
     {
-        $all = Exam05Detail::all();
+        $sessionId = $this->selectedSession ?: Session::orderBy('id')->first()->id;
+        $all = Exam05Detail::where('session_id', $sessionId)->get();
         foreach ($all as $d) {
             if (!$d->exam_part_id) continue;
             $key = $d->myclass_id . '_' . $d->exam_name_id . '_' . $d->exam_type_id . '_' . $d->exam_part_id;
@@ -206,6 +208,82 @@ class Exam05ExamDetailComp extends Component
     public function updatedSearch()
     {
         $this->resetPage();
+    }
+
+    public function updatedMatrix($value, $key)
+    {
+        // Handle .enabled changes
+        if (Str::endsWith($key, '.enabled')) {
+            $cellKey = Str::beforeLast($key, '.enabled');
+            $parts = explode('_', $cellKey);
+            
+            if (count($parts) === 4) {
+                [$classId, $examNameId, $examTypeId, $examPartId] = $parts;
+                
+                $sessionId = $this->selectedSession ?: Session::orderBy('id')->first()->id;
+                $enabled = (bool) $value;
+                $modeId = $this->matrix[$cellKey]['mode_id'] ?? null;
+
+                if ($enabled && !empty($modeId)) {
+                    Exam05Detail::updateOrCreate(
+                        [
+                            'session_id' => $sessionId,
+                            'exam_name_id' => $examNameId,
+                            'myclass_id' => $classId,
+                            'exam_type_id' => $examTypeId,
+                            'exam_part_id' => $examPartId
+                        ],
+                        [
+                            'exam_mode_id' => $modeId,
+                        ]
+                    );
+                } elseif (!$enabled) {
+                    $deleted = Exam05Detail::where('session_id', $sessionId)
+                        ->where('exam_name_id', $examNameId)
+                        ->where('myclass_id', $classId)
+                        ->where('exam_type_id', $examTypeId)
+                        ->where('exam_part_id', $examPartId)
+                        ->delete();
+                    
+                    // Explicitly unset the matrix key to prevent Livewire from restoring it
+                    unset($this->matrix[$cellKey]);
+                    
+                    // Force refresh the matrix from DB after delete
+                    if ($deleted) {
+                        $this->buildMatrix();
+                        return;
+                    }
+                }
+                
+                $this->buildMatrix();
+            }
+        }
+        
+        // Handle .mode_id changes
+        if (Str::endsWith($key, '.mode_id')) {
+            $cellKey = Str::beforeLast($key, '.mode_id');
+            $parts = explode('_', $cellKey);
+            
+            if (count($parts) === 4) {
+                [$classId, $examNameId, $examTypeId, $examPartId] = $parts;
+                
+                $sessionId = $this->selectedSession ?: Session::orderBy('id')->first()->id;
+                $modeId = $value;
+                $enabled = $this->matrix[$cellKey]['enabled'] ?? false;
+                
+                // Only update if enabled and mode_id changed
+                if ($enabled && !empty($modeId)) {
+                    Exam05Detail::where('session_id', $sessionId)
+                        ->where('exam_name_id', $examNameId)
+                        ->where('myclass_id', $classId)
+                        ->where('exam_type_id', $examTypeId)
+                        ->where('exam_part_id', $examPartId)
+                        ->update(['exam_mode_id' => $modeId]);
+                    
+                    $this->buildMatrix();
+                }
+            }
+        }
     }
     
     public function create()

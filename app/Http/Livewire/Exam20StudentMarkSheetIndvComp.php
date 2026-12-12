@@ -35,7 +35,7 @@ class Exam20StudentMarkSheetIndvComp extends Component
     public $session;
 
     // Cached maps to avoid repeated queries
-    public $examClassSubjectMap = []; // [exam_detail_id][subject_id] => ['id','full_marks','pass_marks']
+    public $examClassSubjectMap = []; // [myclass_section_id][exam_detail_id][subject_id] => ['id','full_marks','pass_marks']
     public $marksMap = []; // [exam_class_subject_id] => ['marks','grade_id','is_absent']
     public $gradesMap = []; // [grade_id] => Exam08Grade
 
@@ -99,11 +99,12 @@ class Exam20StudentMarkSheetIndvComp extends Component
             ->orderBy('roll_no')
             ->get();
 
-        // Prefetch exam class-subject mapping for this class
+        // Prefetch exam class-subject mapping for this class PER SECTION
         $ecs = Exam06ClassSubject::where('myclass_id', $classId)->get();
         $this->examClassSubjectMap = [];
         foreach ($ecs as $item) {
-            $this->examClassSubjectMap[$item->exam_detail_id][$item->subject_id] = [
+            $sectionId = $item->myclass_section_id ?? 0; // fallback for NULL section_id
+            $this->examClassSubjectMap[$sectionId][$item->exam_detail_id][$item->subject_id] = [
                 'id' => $item->id,
                 'full_marks' => $item->full_marks,
                 'pass_marks' => $item->pass_marks
@@ -175,7 +176,11 @@ class Exam20StudentMarkSheetIndvComp extends Component
             $myclassSectionId = $sec->id;
         }
 
-        $entries = Exam10MarksEntry::where('myclass_section_id', $myclassSectionId)
+        // Fetch marks for this student in this section OR NULL section (legacy)
+        $entries = Exam10MarksEntry::where(function ($q) use ($myclassSectionId) {
+                $q->where('myclass_section_id', $myclassSectionId)
+                  ->orWhereNull('myclass_section_id');
+            })
             ->where('studentcr_id', $this->selectedStudentId)
             ->get();
         foreach ($entries as $e) {
@@ -187,9 +192,10 @@ class Exam20StudentMarkSheetIndvComp extends Component
         }
     }
 
-    public function getMarkEntry($subjectId, $examDetailId)
+    public function getMarkEntry($subjectId, $examDetailId, $sectionId = null)
     {
-        $mapping = $this->examClassSubjectMap[$examDetailId][$subjectId] ?? null;
+        $sectionId = $sectionId ?? 0;
+        $mapping = $this->examClassSubjectMap[$sectionId][$examDetailId][$subjectId] ?? null;
         $examClassSubjectId = $mapping['id'] ?? null;
         if (!$examClassSubjectId) {
             return null;
@@ -197,9 +203,10 @@ class Exam20StudentMarkSheetIndvComp extends Component
         return $this->marksMap[$examClassSubjectId] ?? null;
     }
 
-    public function getFullMarks($subjectId, $examDetailId)
+    public function getFullMarks($subjectId, $examDetailId, $sectionId = null)
     {
-        $mapping = $this->examClassSubjectMap[$examDetailId][$subjectId] ?? null;
+        $sectionId = $sectionId ?? 0;
+        $mapping = $this->examClassSubjectMap[$sectionId][$examDetailId][$subjectId] ?? null;
         return $mapping['full_marks'] ?? null;
     }
 

@@ -45,6 +45,18 @@
         </div>
     @endif
 
+    <!-- Session Selector -->
+    <div class="mb-4 flex items-center gap-4">
+        <label class="text-sm font-medium text-gray-700">Session:</label>
+        <select wire:model="selectedSession" class="px-3 py-1 border border-gray-300 rounded text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">-- Select Session --</option>
+            @foreach($sessions as $session)
+                <option value="{{ $session->id }}">{{ $session->name }}</option>
+            @endforeach
+        </select>
+        <span class="text-xs text-gray-500">Marks are session-specific</span>
+    </div>
+
     <!-- Class Tabs -->
     <div class="mb-4 border-b border-gray-300">
         <div class="flex space-x-1 overflow-x-auto" aria-label="Tabs">
@@ -76,12 +88,14 @@
                             // Filter students for this section (already loaded in $students)
                             $sectionStudents = $students->where('section_id', $section->section_id);
                             if ($sectionStudents->isEmpty()) continue;
-                            
+
+                            // Get section-specific data (keyed by myclass_section_id = $section->id)
+                            $sectionExamDetailsGrouped = $examDetailsGrouped[$section->id] ?? [];
+                            $sectionExamClassSubjectMap = $examClassSubjectMap[$section->id] ?? [];
+
                             // Calculate totals for rowspans
-                            // Total rows per student = Sum of (ExamTypes * ExamParts)
-                            // We can calculate this once since it's the same for all students
                             $totalExamRows = 0;
-                            foreach($examDetailsGrouped as $examNameId => $examParts) {
+                            foreach($sectionExamDetailsGrouped as $examNameId => $examParts) {
                                 $totalExamRows += count($examParts);
                             }
                         @endphp
@@ -132,87 +146,87 @@
                                         </tr>
                                     </thead>
                                     <tbody class="bg-white">
-                                        @foreach($sectionStudents as $student)
-                                            @php $isFirstStudentRow = true; @endphp
-                                            
-                                            @foreach($examDetailsGrouped as $examNameId => $examParts)
-                                                @php 
-                                                    $examName = $examParts[array_key_first($examParts)][0]->examName->name ?? 'Exam';
-                                                    $isFirstExamRow = true;
-                                                    $examRowCount = count($examParts);
-                                                @endphp
+                                            @foreach($sectionStudents as $student)
+                                                @php $isFirstStudentRow = true; @endphp
                                                 
-                                                @foreach($examParts as $examPartId => $details)
+                                                @foreach($sectionExamDetailsGrouped as $examNameId => $examParts)
                                                     @php 
-                                                        $detail = $details[0]; 
-                                                        $baseDetail = $detail;
+                                                        $examName = $examParts[array_key_first($examParts)][0]->examName->name ?? 'Exam';
+                                                        $isFirstExamRow = true;
+                                                        $examRowCount = count($examParts);
                                                     @endphp
-                                                    <tr class="hover:bg-gray-50">
-                                                        <!-- Student Column -->
-                                                        @if($isFirstStudentRow)
-                                                            <td rowspan="{{ $totalExamRows }}" class="border border-gray-300 px-2 py-1 align-top bg-white">
-                                                                <div class="font-bold">{{ $student->studentdb->name ?? 'N/A' }}</div>
-                                                                <div class="text-gray-500">Roll: {{ $student->roll_no }}</div>
-                                                            </td>
-                                                            @php $isFirstStudentRow = false; @endphp
-                                                        @endif
-                                                        
-                                                        <!-- Exam Name Column -->
-                                                        @if($isFirstExamRow)
-                                                            <td rowspan="{{ $examRowCount }}" class="border border-gray-300 px-2 py-1 align-top bg-gray-50 font-medium">
-                                                                {{ $examName }}
-                                                            </td>
-                                                            @php $isFirstExamRow = false; @endphp
-                                                        @endif
-                                                        
-                                                        <!-- Exam Part Column -->
-                                                        <td class="border border-gray-300 px-2 py-1 bg-gray-50">
-                                                            {{ $detail->examPart->name ?? 'Part' }}
-                                                        </td>
-                                                        @php
-                                                            $summDetail = collect($details)->first(function($d){ return ($d->exam_type_id ?? null) === 1; });
-                                                            $summMarksSum = null;
-                                                            if ($summDetail) {
-                                                                $ecsMap = $examClassSubjectMap[$summDetail->id] ?? [];
-                                                                $total = 0;
-                                                                $hasAny = false;
-                                                                foreach ($ecsMap as $subId => $map) {
-                                                                    $key = $student->id . '_' . $map['id'];
-                                                                    $entry = $marksData[$key] ?? null;
-                                                                    if ($entry && !($entry['is_absent'] ?? false) && isset($entry['exam_marks'])) {
-                                                                        $total += $entry['exam_marks'];
-                                                                        $hasAny = true;
-                                                                    }
-                                                                }
-                                                                $summMarksSum = $hasAny ? $total : null;
-                                                            }
+                                                    
+                                                    @foreach($examParts as $examPartId => $details)
+                                                        @php 
+                                                            $detail = $details[0]; 
+                                                            $baseDetail = $detail;
                                                         @endphp
-                                                        <td class="border border-gray-300 px-1 py-1 text-center bg-blue-100">
-                                                            <div class="font-medium text-gray-800">{{ $summDetail->id ?? '-' }}</div>
-                                                            <div class="text-[10px] text-gray-600">{{ $summMarksSum !== null ? $summMarksSum : '-' }}</div>
-                                                        </td>
-                                                        
-                                                        <!-- Marks Cells -->
-                                                        @foreach($summativeSubjects as $ms)
-                                                            @php
-                                                                $subjectId = $ms->subject_id;
-                                                                $subjectTypeName = strtolower($ms->subject->subjectType->name ?? '');
-                                                                $expectedTypeId = 1;
-                                                                $selectedDetail = collect($details)->first(function($d) use ($expectedTypeId, $subjectId, $examClassSubjectMap){
-                                                                    return ($d->exam_type_id ?? null) === $expectedTypeId
-                                                                        && isset($examClassSubjectMap[$d->id][$subjectId]);
-                                                                });
-                                                                // Check if mapping exists using our pre-loaded map
-                                                                $mapping = $selectedDetail ? ($examClassSubjectMap[$selectedDetail->id][$subjectId] ?? null) : null;
-                                                                
-                                                                // Key for marks: {student_id}_{exam_class_subject_id}
-                                                                $key = $mapping ? ($student->id . '_' . $mapping['id']) : null;
-                                                                $markEntry = $key ? ($marksData[$key] ?? null) : null;
-                                                                
-                                                                $bgColor = $mapping ? 'bg-white' : 'bg-gray-100';
-                                                            @endphp
+                                                        <tr class="hover:bg-gray-50">
+                                                            <!-- Student Column -->
+                                                            @if($isFirstStudentRow)
+                                                                <td rowspan="{{ $totalExamRows }}" class="border border-gray-300 px-2 py-1 align-top bg-white">
+                                                                    <div class="font-bold">{{ $student->studentdb->name ?? 'N/A' }}</div>
+                                                                    <div class="text-gray-500">Roll: {{ $student->roll_no }}</div>
+                                                                </td>
+                                                                @php $isFirstStudentRow = false; @endphp
+                                                            @endif
                                                             
-                                                            <td class="border border-gray-300 px-1 py-1 text-center {{ $bgColor }}">
+                                                            <!-- Exam Name Column -->
+                                                            @if($isFirstExamRow)
+                                                                <td rowspan="{{ $examRowCount }}" class="border border-gray-300 px-2 py-1 align-top bg-gray-50 font-medium">
+                                                                    {{ $examName }}
+                                                                </td>
+                                                                @php $isFirstExamRow = false; @endphp
+                                                            @endif
+                                                            
+                                                            <!-- Exam Part Column -->
+                                                            <td class="border border-gray-300 px-2 py-1 bg-gray-50">
+                                                                {{ $detail->examPart->name ?? 'Part' }}
+                                                            </td>
+                                                            @php
+                                                                $summDetail = collect($details)->first(function($d){ return ($d->exam_type_id ?? null) === 1; });
+                                                                $summMarksSum = null;
+                                                                if ($summDetail) {
+                                                                    $ecsMap = $sectionExamClassSubjectMap[$summDetail->id] ?? [];
+                                                                    $total = 0;
+                                                                    $hasAny = false;
+                                                                    foreach ($ecsMap as $subId => $map) {
+                                                                        $key = $student->id . '_' . $map['id'];
+                                                                        $entry = $marksData[$key] ?? null;
+                                                                        if ($entry && !($entry['is_absent'] ?? false) && isset($entry['exam_marks'])) {
+                                                                            $total += $entry['exam_marks'];
+                                                                            $hasAny = true;
+                                                                        }
+                                                                    }
+                                                                    $summMarksSum = $hasAny ? $total : null;
+                                                                }
+                                                            @endphp
+                                                            <td class="border border-gray-300 px-1 py-1 text-center bg-blue-100">
+                                                                <div class="font-medium text-gray-800">{{ $summDetail->id ?? '-' }}</div>
+                                                                <div class="text-[10px] text-gray-600">{{ $summMarksSum !== null ? $summMarksSum : '-' }}</div>
+                                                            </td>
+                                                            
+                                                            <!-- Marks Cells -->
+                                                            @foreach($summativeSubjects as $ms)
+                                                                @php
+                                                                     $subjectId = $ms->subject_id;
+                                                                     $subjectTypeName = strtolower($ms->subject->subjectType->name ?? '');
+                                                                     $expectedTypeId = 1;
+                                                                     $selectedDetail = collect($details)->first(function($d) use ($expectedTypeId, $subjectId, $sectionExamClassSubjectMap){
+                                                                         return ($d->exam_type_id ?? null) === $expectedTypeId
+                                                                             && isset($sectionExamClassSubjectMap[$d->id][$subjectId]);
+                                                                     });
+                                                                     // Check if mapping exists using our pre-loaded map
+                                                                     $mapping = $selectedDetail ? ($sectionExamClassSubjectMap[$selectedDetail->id][$subjectId] ?? null) : null;
+                                                                     
+                                                                     // Key for marks: {student_id}_{exam_class_subject_id}
+                                                                     $key = $mapping ? ($student->id . '_' . $mapping['id']) : null;
+                                                                     $markEntry = $key ? ($marksData[$key] ?? null) : null;
+                                                                     
+                                                                     $bgColor = $mapping ? 'bg-white' : 'bg-gray-100';
+                                                                 @endphp
+                                                               
+                                                                <td class="border border-gray-300 px-1 py-1 text-center {{ $bgColor }}">
                                                                 @if($mapping)
                                                                     @if($isEditing)
                                                                         <div class="flex flex-col items-center space-y-1">
@@ -258,11 +272,11 @@
                                                             @php
                                                                 $subjectId = $ms->subject_id;
                                                                 $expectedTypeId = 2;
-                                                                $selectedDetail = collect($details)->first(function($d) use ($expectedTypeId, $subjectId, $examClassSubjectMap){
+                                                                $selectedDetail = collect($details)->first(function($d) use ($expectedTypeId, $subjectId, $sectionExamClassSubjectMap){
                                                                     return ($d->exam_type_id ?? null) === $expectedTypeId
-                                                                        && isset($examClassSubjectMap[$d->id][$subjectId]);
+                                                                        && isset($sectionExamClassSubjectMap[$d->id][$subjectId]);
                                                                 });
-                                                                $mapping = $selectedDetail ? ($examClassSubjectMap[$selectedDetail->id][$subjectId] ?? null) : null;
+                                                                $mapping = $selectedDetail ? ($sectionExamClassSubjectMap[$selectedDetail->id][$subjectId] ?? null) : null;
                                                                 $key = $mapping ? ($student->id . '_' . $mapping['id']) : null;
                                                                 $markEntry = $key ? ($marksData[$key] ?? null) : null;
                                                                 $bgColor = $mapping ? 'bg-white' : 'bg-gray-100';

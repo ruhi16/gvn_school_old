@@ -3,6 +3,7 @@
 namespace App\Http\Livewire;
 
 use Livewire\Component;
+use Illuminate\Support\Facades\Schema;
 use App\Models\MyclassSection;
 use App\Models\Myclass;
 use App\Models\Section;
@@ -13,24 +14,27 @@ use App\Models\Exam03Part;
 use App\Models\Exam06ClassSubject;
 use App\Models\Exam10MarksEntry;
 use App\Models\MyclassSubject;
+use App\Models\Session;
 use PDF;
 
 class Exam12ExamMarkRegisterComp extends Component
 {
     public $activeTab = 0;
     public $classes;
-    public $sections; // All sections for all classes, or active class? Loading all for now as per original
-    public $students; // All students for active class
+    public $sections;
+    public $students;
     public $examDetailsGrouped = [];
-    public $classSubjects = []; // Subjects for the active class
-    public $examClassSubjectMap = []; // Map [exam_detail_id][subject_id] -> Exam06ClassSubject
+    public $classSubjects = [];
+    public $examClassSubjectMap = [];
     public $marksData = [];
     public $isEditing = false;
+    public $selectedSession = '';
+    public $sessions = [];
 
     public function mount()
     {
         $this->loadClasses();
-        // Initial load for the first class if available
+        $this->loadSessions();
         if ($this->classes && $this->classes->count() > 0) {
             $this->loadClassData($this->classes[0]->id);
         }
@@ -38,7 +42,13 @@ class Exam12ExamMarkRegisterComp extends Component
 
     public function loadClasses()
     {
-        $this->classes = Myclass::orderBy('name')->get();
+        $this->classes = Myclass::orderBy('id')->get();
+    }
+
+    public function loadSessions()
+    {
+        $this->sessions = Session::orderBy('name')->get();
+        $this->selectedSession = $this->sessions->last()->id ?? ($this->sessions->first()->id ?? '');
     }
 
     public function setActiveTab($index)
@@ -50,56 +60,78 @@ class Exam12ExamMarkRegisterComp extends Component
         }
     }
 
+    public function updatedSelectedSession()
+    {
+        $this->isEditing = false;
+        if (isset($this->classes[$this->activeTab])) {
+            $this->loadClassData($this->classes[$this->activeTab]->id);
+        }
+    }
+
     public function loadClassData($classId)
     {
-        // 1. Load Sections for this class
         $this->sections = MyclassSection::where('myclass_id', $classId)
             ->with('section')
             ->orderBy('section_id')
             ->get();
 
-        // 2. Load Students for this class
-        // Optimization: Select specific columns if needed, but eager loading relations is key
         $this->students = Studentcr::where('myclass_id', $classId)
-            ->with(['studentdb', 'section']) // Added section to help grouping in view
+            ->with(['studentdb', 'section'])
             ->orderBy('section_id')
             ->orderBy('roll_no')
             ->get();
 
-        // 3. Load Subjects for this class
         $this->classSubjects = MyclassSubject::where('myclass_id', $classId)
             ->with(['subject.subjectType'])
             ->get()
-            ->sortByDesc(function ($ms) {
-                return $ms->subject->subject_type_id ?? 0;
-            });
+            ->sortByDesc(fn($ms) => $ms->subject->subject_type_id ?? 0);
 
-        // 4. Load Exam Details
-        $examDetails = Exam05Detail::where('myclass_id', $classId)
-            ->with(['examName', 'examPart', 'examType'])
-            ->orderBy('exam_name_id')
-            ->orderBy('exam_part_id')
-            ->get();
+        $hasExamDetailSectionColumn = Schema::hasColumn('exam05_details', 'myclass_section_id');
 
-        // Group exam details
         $this->examDetailsGrouped = [];
-        foreach ($examDetails as $detail) {
-            $this->examDetailsGrouped[$detail->exam_name_id][$detail->exam_part_id][] = $detail;
-        }
-
-        // 5. Load Exam Class Subjects (The mapping/pivot)
-        // We need this to know valid combinations and full marks
-        $ecs = Exam06ClassSubject::where('myclass_id', $classId)->get();
         $this->examClassSubjectMap = [];
-        foreach ($ecs as $item) {
-            $this->examClassSubjectMap[$item->exam_detail_id][$item->subject_id] = [
-                'id' => $item->id,
-                'full_marks' => $item->full_marks,
-                'pass_marks' => $item->pass_marks
-            ];
+
+        foreach ($this->sections as $myclassSection) {
+            $sectionId = $myclassSection->id;
+
+            $examDetailQuery = Exam05Detail::where('myclass_id', $classId)
+                ->with(['examName', 'examPart', 'examType'])
+                ->orderBy('exam_name_id')
+                ->orderBy('exam_part_id');
+
+            if ($hasExamDetailSectionColumn) {
+                $examDetailQuery->where(function ($q) use ($sectionId) {
+                    $q->where('myclass_section_id', $sectionId)
+                      ->orWhereNull('myclass_section_id');
+                });
+            }
+
+            $examDetails = $examDetailQuery->get();
+
+            $sectionGrouped = [];
+            foreach ($examDetails as $detail) {
+                $sectionGrouped[$detail->exam_name_id][$detail->exam_part_id][] = $detail;
+            }
+            $this->examDetailsGrouped[$sectionId] = $sectionGrouped;
+
+            $ecsQuery = Exam06ClassSubject::where('myclass_id', $classId)
+                ->where(function ($q) use ($sectionId) {
+                    $q->where('myclass_section_id', $sectionId)
+                      ->orWhereNull('myclass_section_id');
+                })
+                ->get();
+
+            $sectionMap = [];
+            foreach ($ecsQuery as $item) {
+                $sectionMap[$item->exam_detail_id][$item->subject_id] = [
+                    'id' => $item->id,
+                    'full_marks' => $item->full_marks,
+                    'pass_marks' => $item->pass_marks,
+                ];
+            }
+            $this->examClassSubjectMap[$sectionId] = $sectionMap;
         }
 
-        // 6. Load Marks
         $this->loadMarksData($classId);
     }
 
@@ -107,42 +139,54 @@ class Exam12ExamMarkRegisterComp extends Component
     {
         $this->marksData = [];
 
-        // Fetch all marks for this class in one query
-        // We can filter by myclass_section_id which are in this class
-        $sectionIds = $this->sections->pluck('id');
-
-        $marksEntries = Exam10MarksEntry::whereIn('myclass_section_id', $sectionIds)
+        $students = Studentcr::where('myclass_id', $classId)
+            ->with('section')
             ->get();
 
-        // Map marks to a key: student_id_exam_class_subject_id
+        $studentSectionMap = [];
+        foreach ($students as $student) {
+            $myclassSection = MyclassSection::where('myclass_id', $classId)
+                ->where('section_id', $student->section_id)
+                ->first();
+            if ($myclassSection) {
+                $studentSectionMap[$student->id] = $myclassSection->id;
+            }
+        }
+
+        $loadSessionId = $this->selectedSession;
+        if (!$loadSessionId) {
+            $latestSession = Session::orderBy('id', 'desc')->first();
+            $loadSessionId = $latestSession ? $latestSession->id : 1;
+        }
+
+        $sectionIds = array_values($studentSectionMap);
+
+        $marksEntries = Exam10MarksEntry::where(function ($q) use ($sectionIds) {
+                $q->whereIn('myclass_section_id', $sectionIds)
+                  ->orWhereNull('myclass_section_id');
+            })
+            ->where('session_id', $loadSessionId)
+            ->get();
+
         foreach ($marksEntries as $entry) {
-            // We use a composite key for direct access in the view
-            // Key: {student_id}_{exam_class_subject_id}
             $key = $entry->studentcr_id . '_' . $entry->exam_class_subject_id;
             $this->marksData[$key] = [
                 'exam_marks' => $entry->exam_marks,
                 'is_absent' => $entry->is_absent,
-                // store original values to detect changes if needed, 
-                // but for now simple binding is enough
             ];
         }
     }
 
     public function updateMarks()
     {
-        // Enable editing mode
-        // We might need to initialize empty slots for wire:model binding
-        // But Livewire handles nested array binding even if key doesn't exist (it creates it)
-        // However, to display empty inputs properly, the view logic handles the existence check.
         $this->isEditing = true;
     }
 
     public function cancelEdit()
     {
         $this->isEditing = false;
-        // Reload data to discard changes
         if (isset($this->classes[$this->activeTab])) {
-            $this->loadMarksData($this->classes[$this->activeTab]->id);
+            $this->loadClassData($this->classes[$this->activeTab]->id);
         }
     }
 
@@ -151,70 +195,48 @@ class Exam12ExamMarkRegisterComp extends Component
         $savedCount = 0;
         $errorCount = 0;
 
-        // Iterate through the bound marksData
         foreach ($this->marksData as $key => $data) {
-            // Key format: {student_id}_{exam_class_subject_id}
             $parts = explode('_', $key);
-            if (count($parts) != 2) continue;
+            if (count($parts) !== 2) continue;
 
             $studentId = $parts[0];
             $examClassSubjectId = $parts[1];
 
-            // Validate basic integrity
-            // Check if student exists in our loaded list? (Optional optimization)
-            // Check if marks are valid?
-
             if (!isset($data['is_absent'])) $data['is_absent'] = false;
 
-            // Skip empty entries that were never touched (null marks, not absent)
-            if ($data['exam_marks'] === null && !$data['is_absent']) {
-                continue;
-            }
-
-            // If marks is empty string (user cleared it), treat as null
+            if ($data['exam_marks'] === null && !$data['is_absent']) continue;
             if ($data['exam_marks'] === '') $data['exam_marks'] = null;
 
             try {
-                // We need more info to save: section_id, exam_detail_id.
-                // We can fetch these from the IDs or look them up.
-                // Since we need to save quickly, let's lookup necessary IDs.
-                // Optimally, we could have stored these in the key or a separate map.
-
-                // Reverse lookup or fetch. 
-                // Since we are saving, a few queries here is okay-ish, but batching is better.
-                // But updateOrCreate needs specific IDs.
-
-                // Let's get the Exam06ClassSubject to find exam_detail_id
-                // We can't easily find it from the map without iterating.
-                // Let's do a query. To optimize, we could memoize or pre-load.
-                // Given the save happens once, direct query is acceptable for safety.
                 $ecs = Exam06ClassSubject::find($examClassSubjectId);
                 if (!$ecs) continue;
 
                 $student = $this->students->where('id', $studentId)->first();
                 if (!$student) continue;
 
-                // Find the section for this student
-                // (We loaded students with section relation)
-                // Actually myclass_section_id is needed for Exam10MarksEntry.
-                // Student has section_id. MyclassSection links class and section.
                 $myclassSection = $this->sections->where('section_id', $student->section_id)->first();
                 if (!$myclassSection) continue;
+
+                $saveSessionId = $this->selectedSession;
+                if (!$saveSessionId) {
+                    $latestSession = Session::orderBy('id', 'desc')->first();
+                    $saveSessionId = $latestSession ? $latestSession->id : 1;
+                }
 
                 Exam10MarksEntry::updateOrCreate(
                     [
                         'myclass_section_id' => $myclassSection->id,
                         'exam_detail_id' => $ecs->exam_detail_id,
                         'studentcr_id' => $studentId,
-                        'exam_class_subject_id' => $ecs->id
+                        'exam_class_subject_id' => $ecs->id,
                     ],
                     [
                         'exam_marks' => $data['is_absent'] ? null : $data['exam_marks'],
                         'is_absent' => $data['is_absent'],
-                        'session_id' => session('session_id') ?? 1,
+                        'session_id' => $saveSessionId,
                         'user_id' => auth()->id() ?? 1,
                         'is_active' => true,
-                        'status' => 'active'
+                        'status' => 'active',
                     ]
                 );
                 $savedCount++;
@@ -229,9 +251,8 @@ class Exam12ExamMarkRegisterComp extends Component
 
         $this->isEditing = false;
 
-        // Reload to ensure fresh state
         if (isset($this->classes[$this->activeTab])) {
-            $this->loadMarksData($this->classes[$this->activeTab]->id);
+            $this->loadClassData($this->classes[$this->activeTab]->id);
         }
     }
 
@@ -254,9 +275,7 @@ class Exam12ExamMarkRegisterComp extends Component
             'marksData' => $this->marksData,
         ];
 
-        $pdf = PDF::loadView('exports.exam12-pdf', $data, [], [
-            'orientation' => 'L'
-        ]);
+        $pdf = PDF::loadView('exports.exam12-pdf', $data, [], ['orientation' => 'L']);
 
         return response()->streamDownload(function () use ($pdf) {
             echo $pdf->output();
@@ -266,7 +285,7 @@ class Exam12ExamMarkRegisterComp extends Component
     public function render()
     {
         return view('livewire.exam12-exam-mark-register-comp', [
-            'activeClass' => isset($this->classes[$this->activeTab]) ? $this->classes[$this->activeTab] : null
+            'activeClass' => isset($this->classes[$this->activeTab]) ? $this->classes[$this->activeTab] : null,
         ]);
     }
 }

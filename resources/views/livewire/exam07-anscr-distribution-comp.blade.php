@@ -172,58 +172,58 @@
                                                 @foreach($organizedExamDetails as $examNameId => $examTypes)
                                                     @foreach($examTypes as $examTypeId => $details)
                                                         @foreach($details as $detail)
-                                                            @php
-                                                                // Find the ECS for this subject + detail combination
-                                                                // We need to check if this subject is applicable for this exam detail
-                                                                // We can look into examClassSubjects collection
-                                                                
-                                                                $ecs = collect($examClassSubjects)->first(function($item) use ($classSubject, $detail) {
-                                                                    return $item['subject_id'] == $classSubject['subject_id'] 
-                                                                        && $item['exam_detail_id'] == $detail['id'];
-                                                                });
+                                                                @php
+                                                                 // Find the ECS for this subject + detail combination
+                                                                 // We need to check if this subject is applicable for this exam detail
+                                                                 // We can look into examClassSubjects collection
+                                                                 
+                                                                 $ecs = collect($examClassSubjects)->first(function($item) use ($classSubject, $detail) {
+                                                                     return ($item['subject_id'] ?? null) == ($classSubject['subject_id'] ?? null) 
+                                                                         && ($item['exam_detail_id'] ?? null) == ($detail['id'] ?? null);
+                                                                 });
 
-                                                                $isValidCell = !is_null($ecs);
-                                                                
-                                                                $cellKey = '';
-                                                                $teacherId = '';
-                                                                
-                                                                if ($isValidCell) {
-                                                                    $cellKey = $section['id'] . '_' . $ecs['id'] . '_' . $detail['id'];
-                                                                    
-                                                                    // Check if we have form data, otherwise try to load from existing
-                                                                    if (isset($formData[$cellKey])) {
-                                                                        $teacherId = $formData[$cellKey]['teacher_id'];
-                                                                    } else {
-                                                                         // Fallback check in existing distributions if not in formData yet
-                                                                         $existing = collect($existingDistributions)->first(function ($dist) use ($section, $ecs) {
-                                                                             return $dist['myclass_section_id'] == $section['id'] &&
-                                                                                 $dist['exam_class_subject_id'] == $ecs['id'];
-                                                                         });
-                                                                         $teacherId = $existing ? $existing['teacher_id'] : '';
-                                                                    }
-                                                                }
+                                                                 $isValidCell = !is_null($ecs);
+                                                                 
+                                                                 $cellKey = '';
+                                                                 $teacherId = '';
+                                                                 
+                                                                  if ($isValidCell) {
+                                                                      $cellKey = ($section['id'] ?? '') . '_' . ($ecs['id'] ?? '') . '_' . ($detail['id'] ?? '');
+                                                                     
+                                                                     // Check if we have form data, otherwise try to load from existing
+                                                                     if (isset($formData[$cellKey])) {
+                                                                         $teacherId = $formData[$cellKey]['teacher_id'] ?? '';
+                                                                     } else {
+                                                                          // Fallback check in existing distributions if not in formData yet
+                                                                          $existing = collect($existingDistributions)->first(function ($dist) use ($section, $ecs) {
+                                                                              return ($dist['myclass_section_id'] ?? null) == ($section['id'] ?? null) &&
+                                                                                  ($dist['exam_class_subject_id'] ?? null) == ($ecs['id'] ?? null);
+                                                                          });
+                                                                          $teacherId = $existing ? ($existing['teacher_id'] ?? '') : '';
+                                                                     }
+                                                                 }
                                                             @endphp
                                                             
-                                                            <td class="px-2 py-2 text-center border border-gray-200 align-middle {{ $isValidCell ? '' : 'bg-gray-100' }}">
-                                                                @if($isValidCell)
-                                                                    <div class="text-[10px] text-gray-400 mb-1 flex flex-col space-y-0.5">
-                                                                        <span>ED: {{ $detail['id'] }}</span>
-                                                                        <span>ECS: {{ $ecs['id'] }}</span>
-                                                                        <span>T: {{ $teacherId ?: 'None' }}</span>
-                                                                    </div>
-                                                                    @if($isEditingEnabled)
-                                                                        <div class="flex flex-col space-y-2">
-                                                                            <select wire:model.defer="formData.{{ $cellKey }}.teacher_id"
-                                                                                class="block w-full pl-3 pr-10 py-1 text-xs border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-xs rounded-md shadow-sm">
-                                                                                <option value="">Select Teacher</option>
-                                                                                @foreach($teachers as $teacher)
-                                                                                    <option value="{{ $teacher['id'] }}">
-                                                                                        {{ $teacher['user']['name'] ?? 'Unknown' }}
-                                                                                    </option>
-                                                                                @endforeach
-                                                                            </select>
-                                                                            
-                                                                            <button wire:click="saveDistribution({{ $section['id'] }}, {{ $detail['id'] }}, {{ $ecs['id'] }})"
+                                                         <td class="px-2 py-2 text-center border border-gray-200 align-middle {{ $isValidCell ? '' : 'bg-gray-100' }}">
+                                                                 @if($isValidCell)
+                                                                     <div class="text-[10px] text-gray-400 mb-1 flex flex-col space-y-0.5">
+                                                                         <span>ED: {{ $detail['id'] ?? '' }}</span>
+                                                                         <span>ECS: {{ $ecs['id'] ?? '' }}</span>
+                                                                         <span>T: {{ $teacherId ?: 'None' }}</span>
+                                                                     </div>
+                                                                     @if($isEditingEnabled)
+                                                                         <div class="flex flex-col space-y-2">
+                                                                             <select wire:model.defer="formData.{{ $cellKey }}.teacher_id"
+                                                                                 class="block w-full pl-3 pr-10 py-1 text-xs border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-xs rounded-md shadow-sm">
+                                                                                 <option value="">Select Teacher</option>
+                                                                                 @foreach($teachers as $teacher)
+                                                                                     <option value="{{ $teacher['id'] ?? '' }}">
+                                                                                         {{ $teacher['user']['name'] ?? 'Unknown' }}
+                                                                                     </option>
+                                                                                 @endforeach
+                                                                             </select>
+                                                                             
+                                                                             <button wire:click="saveDistribution({{ $section['id'] ?? 0 }}, {{ $detail['id'] ?? 0 }}, {{ $ecs['id'] ?? 0 }})"
                                                                                 class="inline-flex justify-center items-center px-2 py-1 border border-transparent text-xs font-medium rounded text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 shadow-sm">
                                                                                 Save
                                                                             </button>
