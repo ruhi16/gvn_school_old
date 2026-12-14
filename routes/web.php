@@ -119,6 +119,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('exam.exam12-exam-marks-register-pdf');
     Route::get('exam/exam20-student-mark-sheet-pdf/{studentId}', [ExamMarksPdfController::class, 'downloadStudentMarksheetPdf'])
         ->name('exam.exam20-student-mark-sheet-pdf');
+    Route::get('exam/exam12-comp2-mark-register-pdf/{classId}/{examTypeId}/{subjectId?}', [ExamMarksPdfController::class, 'downloadExam12Comp2Pdf'])
+        ->name('exam.exam12-comp2-mark-register-pdf');
 });
 
 // Health check endpoint

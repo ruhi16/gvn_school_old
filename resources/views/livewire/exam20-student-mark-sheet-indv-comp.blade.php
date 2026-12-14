@@ -35,7 +35,7 @@
         $activeClass = $hasActiveClass ? $classes[$activeTab] : null;
     @endphp
 
-    @if($hasActiveClass)
+        @if($hasActiveClass)
         @php
             $classSections = $this->getClassSections($activeClass->id);
             $examDetailsGrouped = $this->getExamDetailsForClass($activeClass->id);
@@ -43,7 +43,13 @@
             $summativeType = $subjectTypes->firstWhere('name', 'Summative');
             $formativeType = $subjectTypes->firstWhere('name', 'Formative');
             $summativeExamType = $examTypes->firstWhere('name', 'Summative');
-            $sectionId = $selectedSectionId ?? 0;
+            // Use selected section, or student's myclass_section_id, or fallback to 0
+            $sectionId = $selectedSectionId;
+            if (!$sectionId && $selectedStudentId) {
+                $stu = $students->firstWhere('id', $selectedStudentId);
+                $sectionId = $stu->myclass_section_id ?? 0;
+            }
+            $sectionId = $sectionId ?? 0;
         @endphp
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
