@@ -26,7 +26,7 @@ class Exam12ExamMarkRegisterComp2 extends Component
     public $selectedSubjectId = null;
     public $filteredSubjects = [];
     public $isValidationPassed = false;
-    public $showMergedView = false;
+    public $showMergedView = true;
     
     // Computed
     public $classSections = [];
@@ -79,11 +79,6 @@ class Exam12ExamMarkRegisterComp2 extends Component
         }
     }
 
-    public function updatedShowMergedView($value)
-    {
-        $this->toggleMergedView($value);
-    }
-
     public function setSelectedSubject($subjectId)
     {
         $this->selectedSubjectId = $subjectId;
@@ -95,16 +90,6 @@ class Exam12ExamMarkRegisterComp2 extends Component
             $this->loadMarksData();
             $this->loadExamParts();
         }
-    }
-
-    public function toggleMergedView($value)
-    {
-        $this->showMergedView = $value;
-        $this->checkValidation();
-        $this->loadExamClassSubjects();
-        $this->loadStudents();
-        $this->loadMarksData();
-        $this->loadExamParts();
     }
 
     public function resetFilters()
@@ -121,7 +106,6 @@ class Exam12ExamMarkRegisterComp2 extends Component
         $this->students = collect();
         $this->marksData = [];
         $this->isValidationPassed = false;
-        $this->showMergedView = false;
     }
 
     public function loadClassData()

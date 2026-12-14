@@ -72,10 +72,6 @@
                 </select>
             </div>
             <div class="flex-1 flex items-end">
-                <label class="flex items-center space-x-2 cursor-pointer">
-                    <input type="checkbox" wire:model="showMergedView" wire:change="toggleMergedView($event.target.checked)" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
-                    <span class="text-sm font-medium text-gray-700">Show All Exam Names (Merged)</span>
-                </label>
             </div>
             </div>
 
