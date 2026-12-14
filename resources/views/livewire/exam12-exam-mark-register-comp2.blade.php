@@ -120,103 +120,91 @@
                                         <!-- Merged View: Subjects arranged by ExamName -> Part -->
                                         <table class="min-w-full divide-y divide-gray-200">
                                             <thead class="bg-gray-50">
-                                                <tr>
-                                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-0 bg-gray-50 z-20 border-r border-gray-200">
+                                                <tr class="bg-yellow-100">
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-0 bg-yellow-100 z-20 border-r border-gray-200">
                                                         Student
                                                     </th>
-                                                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-48 bg-gray-50 z-20 border-r border-gray-200">
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-48 bg-yellow-100 z-20 border-r border-gray-200">
                                                         Roll No
                                                     </th>
-                                                    @foreach($mergedExamNamesWithSubjects as $examNameGroup)
-                                                        @php
-                                                            $totalCols = count($examNameGroup['parts']) * count($examNameGroup['subjects']);
-                                                        @endphp
-                                                        <th colspan="{{ $totalCols }}" class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider bg-blue-100 border border-gray-200">
-                                                            {{ $examNameGroup['exam_name'] ?? 'N/A' }}
+                                                    <th class="px-4 py-2 text-center text-xs font-bold text-gray-700 uppercase tracking-wider bg-yellow-200 border border-gray-200">
+                                                        Exam Name
+                                                    </th>
+                                                    <th class="px-4 py-2 text-center text-xs font-bold text-gray-700 uppercase tracking-wider bg-yellow-200 border border-gray-200">
+                                                        Exam Part
+                                                    </th>
+                                                    @php
+                                                        $firstExamName = $mergedExamNamesWithSubjects->first();
+                                                        $subjects = $firstExamName ? $firstExamName['subjects'] : collect();
+                                                    @endphp
+                                                    @foreach($subjects as $subjectGroup)
+                                                        <th class="px-3 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider bg-blue-100 border border-gray-200 min-w-[80px]">
+                                                            {{ $subjectGroup['subject_name'] ?? 'N/A' }}
                                                         </th>
                                                     @endforeach
-                                                </tr>
-                                                <tr>
-                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-0 bg-gray-50 z-20 border-r border-gray-200 border-t"></th>
-                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-48 bg-gray-50 z-20 border-r border-gray-200 border-t"></th>
-                                                    @foreach($mergedExamNamesWithSubjects as $examNameGroup)
-                                                        @foreach($examNameGroup['parts'] as $part)
-                                                            @php $subjectCount = count($examNameGroup['subjects']); @endphp
-                                                            <th colspan="{{ $subjectCount }}" class="px-3 py-1 text-center text-xs font-medium text-gray-500 uppercase tracking-wider bg-blue-50 border border-gray-200 border-t">
-                                                                {{ $part['exam_part_name'] }} ({{ $part['exam_mode_name'] }})
-                                                            </th>
-                                                        @endforeach
-                                                    @endforeach
-                                                </tr>
-                                                <tr>
-                                                    <th class="px-4 py-1 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-0 bg-gray-50 z-20 border-r border-gray-200 border-t"></th>
-                                                    <th class="px-4 py-1 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-48 bg-gray-50 z-20 border-r border-gray-200 border-t"></th>
-                                                    @foreach($mergedExamNamesWithSubjects as $examNameGroup)
-                                                        @foreach($examNameGroup['parts'] as $part)
-                                                            @foreach($examNameGroup['subjects'] as $subjectGroup)
-                                                                <th class="px-3 py-1 text-center text-xs font-medium text-gray-500 uppercase tracking-wider bg-blue-50 border border-gray-200 min-w-[80px] border-t">
-                                                                    {{ $subjectGroup['subject_name'] ?? 'N/A' }}
-                                                                </th>
-                                                            @endforeach
-                                                        @endforeach
-                                                    @endforeach
-                                                </tr>
-                                            </thead>
-                                            <tbody class="bg-white divide-y divide-gray-200">
-                                                @php
-                                                    $currentStudentId = null;
-                                                @endphp
-                                                @foreach($mergedTableRows as $row)
-                                                    @if($row['student_id'] != $currentStudentId)
-                                                        @php
-                                                            $currentStudentId = $row['student_id'];
-                                                        @endphp
-                                                    @endif
-                                                    <tr class="hover:bg-gray-50">
-                                                        <td class="px-4 py-2 whitespace-nowrap text-sm font-medium text-gray-900 sticky left-0 bg-white z-10 border-r border-gray-200">
-                                                            @if($loop->first || $mergedTableRows[$loop->index - 1]['student_id'] != $row['student_id'])
-                                                                <div class="flex items-center">
-                                                                    <div class="flex-shrink-0 h-8 w-8 bg-blue-100 rounded-full flex items-center justify-center">
-                                                                        <span class="text-blue-800 font-medium text-sm">{{ $row['roll_no'] ?? 'N/A' }}</span>
-                                                                    </div>
-                                                                    <div class="ml-3">
-                                                                        <div class="font-medium text-gray-900">{{ $row['student_name'] }}</div>
-                                                                    </div>
-                                                                </div>
-                                                            @else
-                                                                <div class="h-8"></div>
-                                                            @endif
-                                                        </td>
-                                                        <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-600 sticky left-48 bg-white z-10 border-r border-gray-200">
-                                                            @if($loop->first || $mergedTableRows[$loop->index - 1]['student_id'] != $row['student_id'])
-                                                                {{ $row['roll_no'] ?? 'N/A' }}
-                                                            @else
-                                                                --
-                                                            @endif
-                                                        </td>
-                                                        @foreach($mergedExamNamesWithSubjects as $examNameGroup)
-                                                            @foreach($examNameGroup['parts'] as $part)
-                                                                @foreach($examNameGroup['subjects'] as $subjectGroup)
-                                                                    @php
-                                                                        $subjectId = $subjectGroup['subject_id'];
-                                                                        $subjectData = $row['subjects'][$subjectId] ?? ['marks' => null, 'is_absent' => false, 'grade' => null];
-                                                                    @endphp
-                                                                    <td class="px-3 py-2 text-center text-sm border border-gray-200">
-                                                                        @if($subjectData['is_absent'])
-                                                                            <span class="text-red-600 font-medium">AB</span>
-                                                                        @elseif($subjectData['marks'] !== null)
-                                                                            <span class="text-gray-900 font-medium">{{ $subjectData['marks'] }}</span>
-                                                                            @if($subjectData['grade'])
-                                                                                <br><span class="text-xs text-green-600 font-medium">{{ $subjectData['grade'] }}</span>
-                                                                            @endif
-                                                                        @else
-                                                                            <span class="text-gray-400 text-xs">--</span>
-                                                                        @endif
-                                                                    </td>
-                                                                @endforeach
-                                                            @endforeach
-                                                        @endforeach
-                                                    </tr>
+</tr>
+                                             </thead>
+                                             <tbody class="bg-white divide-y divide-gray-200">
+                                                 @php
+                                                     $currentStudentId = null;
+                                                 @endphp
+                                                 @foreach($mergedTableRows as $row)
+                                                     @if($row['student_id'] != $currentStudentId)
+                                                         @php
+                                                             $currentStudentId = $row['student_id'];
+                                                         @endphp
+                                                     @endif
+                                                     <tr class="hover:bg-gray-50">
+                                                         <td class="px-4 py-2 whitespace-nowrap text-sm font-medium text-gray-900 sticky left-0 bg-white z-10 border-r border-gray-200">
+                                                             @if($loop->first || $mergedTableRows[$loop->index - 1]['student_id'] != $row['student_id'])
+                                                                 <div class="flex items-center">
+                                                                     <div class="flex-shrink-0 h-8 w-8 bg-blue-100 rounded-full flex items-center justify-center">
+                                                                         <span class="text-blue-800 font-medium text-sm">{{ $row['roll_no'] ?? 'N/A' }}</span>
+                                                                     </div>
+                                                                     <div class="ml-3">
+                                                                         <div class="font-medium text-gray-900">{{ $row['student_name'] }}</div>
+                                                                     </div>
+                                                                 </div>
+                                                             @else
+                                                                 <div class="h-8"></div>
+                                                             @endif
+                                                         </td>
+                                                         <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-600 sticky left-48 bg-white z-10 border-r border-gray-200">
+                                                             @if($loop->first || $mergedTableRows[$loop->index - 1]['student_id'] != $row['student_id'])
+                                                                 {{ $row['roll_no'] ?? 'N/A' }}
+                                                             @else
+                                                                 --
+                                                             @endif
+                                                         </td>
+                                                         <td class="px-4 py-2 whitespace-nowrap text-sm font-medium text-gray-900 bg-yellow-50 border border-gray-200 sticky left-96 bg-yellow-50 z-10 border-r border-gray-200 min-w-[120px]">
+                                                             {{ $row['exam_name'] ?? 'N/A' }}
+                                                         </td>
+                                                         <td class="px-4 py-2 whitespace-nowrap text-sm font-medium text-gray-900 bg-yellow-50 border border-gray-200 sticky left-144 bg-yellow-50 z-10 border-r border-gray-200 min-w-[80px]">
+                                                             {{ $row['exam_part_name'] ?? 'N/A' }} ({{ $row['exam_mode_name'] ?? 'N/A' }})
+                                                         </td>
+                                                         @php
+                                                             $firstExamName = $mergedExamNamesWithSubjects->first();
+                                                             $subjects = $firstExamName ? $firstExamName['subjects'] : collect();
+                                                         @endphp
+                                                         @foreach($subjects as $subjectGroup)
+                                                             @php
+                                                                 $subjectId = $subjectGroup['subject_id'];
+                                                                 $subjectData = $row['subjects'][$subjectId] ?? ['marks' => null, 'is_absent' => false, 'grade' => null];
+                                                             @endphp
+                                                             <td class="px-3 py-2 text-center text-sm border border-gray-200">
+                                                                 @if($subjectData['is_absent'])
+                                                                     <span class="text-red-600 font-medium">AB</span>
+                                                                 @elseif($subjectData['marks'] !== null)
+                                                                     <span class="text-gray-900 font-medium">{{ $subjectData['marks'] }}</span>
+                                                                     @if($subjectData['grade'])
+                                                                         <br><span class="text-xs text-green-600 font-medium">{{ $subjectData['grade'] }}</span>
+                                                                     @endif
+                                                                 @else
+                                                                     <span class="text-gray-400 text-xs">--</span>
+                                                                 @endif
+                                                             </td>
+                                                         @endforeach
+                                                     </tr>
                                                 @endforeach
                                             </tbody>
                                         </table>
