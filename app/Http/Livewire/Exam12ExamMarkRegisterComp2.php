@@ -391,31 +391,7 @@ class Exam12ExamMarkRegisterComp2 extends Component
 
     public function debugMergedView()
     {
-        if ($this->showMergedView) {
-            $ecs = $this->examClassSubjects instanceof \Illuminate\Support\Collection ? $this->examClassSubjects : collect($this->examClassSubjects);
-            $ep = $this->examParts instanceof \Illuminate\Support\Collection ? $this->examParts : collect($this->examParts);
-            
-            \Log::info('Merged View Debug', [
-                'examClassSubjects_count' => $ecs->count(),
-                'examParts_count' => $ep->count(),
-                'mergedExamParts_count' => count($this->mergedExamParts),
-                'mergedExamNames_count' => count($this->mergedExamNames),
-                'mergedTableRows_count' => count($this->mergedTableRows),
-                'examClassSubjects_subjects' => $ecs->pluck('subject.name')->toArray(),
-                'examParts_examNames' => $ep->pluck('examName.name')->unique()->toArray(),
-                'examParts_withSubjects' => $ep->map(function($p) {
-                    $subs = isset($p->examClassSubjects) && $p->examClassSubjects instanceof \Illuminate\Support\Collection 
-                        ? $p->examClassSubjects 
-                        : (is_array($p->examClassSubjects) ? collect($p->examClassSubjects) : collect());
-                    return [
-                        'id' => $p->id,
-                        'exam_name' => $p->examName->name ?? 'N/A',
-                        'part' => $p->examPart->name ?? 'N/A',
-                        'subjects' => $subs->pluck('subject.name')->toArray(),
-                    ];
-                })->toArray(),
-            ]);
-        }
+        // Debug method - can be enabled when needed
     }
 
     public function loadMarksData()
