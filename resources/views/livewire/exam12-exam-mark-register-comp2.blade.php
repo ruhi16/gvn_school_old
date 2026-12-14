@@ -41,6 +41,22 @@
         <div class="mb-6 bg-gray-50 p-4 rounded-lg border @if($isValidationPassed) border-green-200 @else border-red-200 @endif">
             <div class="flex space-x-4">
                 <div class="flex-1">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Section</label>
+                    <select 
+                        wire:model="selectedSectionId"
+                        wire:change="setSelectedSection($event.target.value)"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                    >
+                        <option value="">-- All Sections --</option>
+                        @foreach($classSections as $classSection)
+                            @php $sectionName = $classSection->section ? $classSection->section->name : 'N/A'; @endphp
+                            <option value="{{ $classSection->id }}" {{ $selectedSectionId == $classSection->id ? 'selected' : '' }}>
+                                {{ $sectionName }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="flex-1">
                     @php
                         $examTypeBorderClass = !$selectedExamTypeId ? 'border-red-300' : 'border-green-300';
                     @endphp
@@ -98,12 +114,13 @@
 
         <!-- Marks Register -->
         @if($isValidationPassed)
-            @if(count($classSections) > 0 && count($examClassSubjects) > 0 && count($examParts) > 0)
+            @if(count($displaySections) > 0 && count($examClassSubjects) > 0 && count($examParts) > 0)
                 <div class="space-y-8">
-                    @foreach($classSections as $classSection)
+                    @foreach($displaySections as $classSection)
+                        @php $sectionName = $classSection->section ? $classSection->section->name : 'N/A'; @endphp
                         <div class="border border-gray-200 rounded-lg">
                             <div class="bg-gray-50 px-6 py-3 border-b border-gray-200">
-                                <h3 class="text-lg font-medium text-gray-900">Section: {{ $classSection->section->name ?? 'N/A' }}</h3>
+                                <h3 class="text-lg font-medium text-gray-900">Section: {{ $sectionName }}</h3>
                             </div>
                             
                             <div class="overflow-x-auto">
@@ -282,7 +299,7 @@
                         </div>
                     @endforeach
                 </div>
-            @elseif(count($classSections) == 0)
+            @elseif(count($displaySections) == 0)
                 <div class="text-center py-12">
                     <div class="text-gray-400 mb-4">
                         <svg class="mx-auto h-12 w-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -334,7 +351,7 @@
     <!-- Footer Info -->
     <div class="mt-6 text-sm text-gray-500 text-center">
         @if($isValidationPassed)
-            Showing marks register for {{ count($classSections) }} section(s), {{ count($examClassSubjects) }} subject(s)
+            Showing marks register for {{ count($displaySections) }} section(s), {{ count($examClassSubjects) }} subject(s)
             @if($showMergedView)
                 , {{ count($mergedExamNames) }} exam(s) with {{ $mergedExamNames->sum(fn($e) => count($e['parts'] ?? [])) }} part(s) (Merged View)
             @else

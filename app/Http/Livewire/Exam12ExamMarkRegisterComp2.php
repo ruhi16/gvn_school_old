@@ -24,6 +24,7 @@ class Exam12ExamMarkRegisterComp2 extends Component
     public $examParts;
     public $selectedExamTypeId = null;
     public $selectedSubjectId = null;
+    public $selectedSectionId = null;
     public $filteredSubjects = [];
     public $isValidationPassed = false;
     public $showMergedView = true;
@@ -79,7 +80,7 @@ class Exam12ExamMarkRegisterComp2 extends Component
         }
     }
 
-    public function setSelectedSubject($subjectId)
+        public function setSelectedSubject($subjectId)
     {
         $this->selectedSubjectId = $subjectId;
         $this->checkValidation();
@@ -90,6 +91,13 @@ class Exam12ExamMarkRegisterComp2 extends Component
             $this->loadMarksData();
             $this->loadExamParts();
         }
+    }
+
+    public function setSelectedSection($sectionId)
+    {
+        $this->selectedSectionId = $sectionId ? (int)$sectionId : null;
+        $this->loadStudents();
+        $this->loadMarksData();
     }
 
     public function resetFilters()
@@ -219,6 +227,11 @@ class Exam12ExamMarkRegisterComp2 extends Component
         $allStudents = collect();
         
         foreach ($this->classSections as $classSection) {
+            // Skip sections not matching the selected section (if any)
+            if ($this->selectedSectionId && $this->selectedSectionId != $classSection->id) {
+                continue;
+            }
+            
             $students = Studentcr::where('myclass_id', $classSection->myclass_id)
                 ->where('section_id', $classSection->section_id)
                 ->with(['studentdb', 'myclass', 'section'])
@@ -227,7 +240,7 @@ class Exam12ExamMarkRegisterComp2 extends Component
             
             foreach ($students as $student) {
                 $student->myclass_section_id = $classSection->id;
-                $student->section_name = $classSection->section->name ?? 'N/A';
+                $student->section_name = $classSection->section ? $classSection->section->name : 'N/A';
             }
             
             $allStudents = $allStudents->merge($students);
@@ -241,14 +254,16 @@ class Exam12ExamMarkRegisterComp2 extends Component
         $subjects = $this->examClassSubjects->keyBy('subject_id');
         
         return $subjects->map(function ($examClassSubject, $subjectId) {
-            $subjectName = $examClassSubject->subject->name ?? 'N/A';
+            $subjectName = $examClassSubject->subject ? $examClassSubject->subject->name : 'N/A';
             
             $examNameGroups = $this->examParts->groupBy('exam_name_id')->map(function ($examNameParts, $examNameId) use ($subjectId) {
-                $examName = $examNameParts->first()->examName->name ?? 'N/A';
+                $firstPart = $examNameParts->first();
+                $examName = $firstPart && $firstPart->examName ? $firstPart->examName->name : 'N/A';
                 
                 $subjectParts = $examNameParts->filter(function ($part) use ($subjectId) {
                     if ($part->examClassSubjects && $part->examClassSubjects->isNotEmpty()) {
-                        return $part->examClassSubjects->first()->subject_id == $subjectId;
+                        // Check if ANY examClassSubject for this part matches the subject_id
+                        return $part->examClassSubjects->contains('subject_id', $subjectId);
                     }
                     return false;
                 })->sortBy('exam_part_id')->values();
@@ -277,14 +292,15 @@ class Exam12ExamMarkRegisterComp2 extends Component
     protected function buildMergedTableStructure()
     {
         $this->mergedExamNames = $this->examParts->groupBy('exam_name_id')->map(function ($examNameParts, $examNameId) {
-            $examName = $examNameParts->first()->examName->name ?? 'N/A';
+            $firstPart = $examNameParts->first();
+            $examName = $firstPart && $firstPart->examName ? $firstPart->examName->name : 'N/A';
             $parts = $examNameParts->groupBy('exam_part_id')->map(function ($examPartGroup, $examPartId) {
                 $examPart = $examPartGroup->first();
                 return [
                     'exam_part_id' => (int)$examPartId,
-                    'exam_part_name' => $examPart->examPart->name ?? 'N/A',
-                    'exam_mode_name' => $examPart->examMode->name ?? 'N/A',
-                    'exam_detail_id' => $examPart->id,
+                    'exam_part_name' => $examPart && $examPart->examPart ? $examPart->examPart->name : 'N/A',
+                    'exam_mode_name' => $examPart && $examPart->examMode ? $examPart->examMode->name : 'N/A',
+                    'exam_detail_id' => $examPart ? $examPart->id : 0,
                 ];
             })->sortBy('exam_part_id')->values();
 
@@ -295,35 +311,34 @@ class Exam12ExamMarkRegisterComp2 extends Component
             ];
         })->sortBy('exam_name')->values();
 
-        $examClassSubjectsBySubjectAndDetail = $this->examClassSubjects->groupBy(function ($ecs) {
-            return $ecs->subject_id . '_' . $ecs->exam_detail_id;
+        // Group exam class subjects by subject_id, exam_detail_id AND myclass_section_id
+        $examClassSubjectsBySubjectDetailSection = $this->examClassSubjects->groupBy(function ($ecs) {
+            return $ecs->subject_id . '_' . $ecs->exam_detail_id . '_' . ($ecs->myclass_section_id ?? 0);
         });
 
         $uniqueSubjects = $this->examClassSubjects->unique('subject_id')->values()->sortBy('subject.name');
         
-        $this->mergedExamNamesWithSubjects = $this->mergedExamNames->map(function ($examNameGroup) use ($uniqueSubjects, $examClassSubjectsBySubjectAndDetail) {
-            $examNameGroup['subjects'] = $uniqueSubjects->map(function ($ecs) use ($examNameGroup, $examClassSubjectsBySubjectAndDetail) {
+        $this->mergedExamNamesWithSubjects = $this->mergedExamNames->map(function ($examNameGroup) use ($uniqueSubjects, $examClassSubjectsBySubjectDetailSection) {
+            $examNameGroup['subjects'] = $uniqueSubjects->map(function ($ecs) use ($examNameGroup, $examClassSubjectsBySubjectDetailSection) {
                 $subjectId = $ecs->subject_id;
                 $partsWithMarks = [];
                 
                 foreach ($examNameGroup['parts'] as $part) {
                     $examDetailId = $part['exam_detail_id'];
-                    $keySubjectDetail = $subjectId . '_' . $examDetailId;
-                    $matchingEcs = $examClassSubjectsBySubjectAndDetail->get($keySubjectDetail);
-                    $examClassSubjectId = $matchingEcs ? $matchingEcs->first()->id : 0;
-                    
+                    // We'll look up the section-specific ID later when building rows
+                    // For now, store the key without section, we'll resolve per section
                     $partsWithMarks[] = [
                         'exam_part_id' => $part['exam_part_id'],
                         'exam_part_name' => $part['exam_part_name'],
                         'exam_mode_name' => $part['exam_mode_name'],
                         'exam_detail_id' => $examDetailId,
-                        'exam_class_subject_id' => $examClassSubjectId,
+                        'subject_detail_key' => $subjectId . '_' . $examDetailId,
                     ];
                 }
                 
                 return [
                     'subject_id' => $subjectId,
-                    'subject_name' => $ecs->subject->name ?? 'N/A',
+                    'subject_name' => $ecs->subject ? $ecs->subject->name : 'N/A',
                     'parts' => $partsWithMarks,
                 ];
             })->values();
@@ -347,7 +362,7 @@ class Exam12ExamMarkRegisterComp2 extends Component
                             'student_id' => $studentId,
                             'student_name' => $student->studentdb ? $student->studentdb->name : 'N/A',
                             'roll_no' => $student->roll_no ?? 'N/A',
-                            'section_name' => $classSection->section->name ?? 'N/A',
+                            'section_name' => $classSection->section ? $classSection->section->name : 'N/A',
                             'exam_name_id' => $examNameGroup['exam_name_id'],
                             'exam_name' => $examNameGroup['exam_name'],
                             'exam_part_id' => $part['exam_part_id'],
@@ -359,7 +374,40 @@ class Exam12ExamMarkRegisterComp2 extends Component
 
                         foreach ($examNameGroup['subjects'] as $subjectGroup) {
                             $partWithMarks = collect($subjectGroup['parts'])->firstWhere('exam_detail_id', $part['exam_detail_id']);
-                            $examClassSubjectId = $partWithMarks ? $partWithMarks['exam_class_subject_id'] : 0;
+                            
+                            if (!$partWithMarks) {
+                                $rowData['subjects'][$subjectGroup['subject_id']] = [
+                                    'subject_name' => $subjectGroup['subject_name'],
+                                    'marks' => null,
+                                    'is_absent' => false,
+                                    'grade' => null,
+                                ];
+                                continue;
+                            }
+                            
+                            // Look up exam_class_subject_id: first try section-specific, then global (0), then any
+                            $subjectDetailKey = $partWithMarks['subject_detail_key'] . '_' . $sectionId;
+                            $matchingEcs = $examClassSubjectsBySubjectDetailSection->get($subjectDetailKey);
+                            
+                            if (!$matchingEcs) {
+                                // Fallback to global (myclass_section_id = 0 or NULL)
+                                $globalKey = $partWithMarks['subject_detail_key'] . '_0';
+                                $matchingEcs = $examClassSubjectsBySubjectDetailSection->get($globalKey);
+                            }
+                            
+                            if (!$matchingEcs) {
+                                // Final fallback: first match regardless of section
+                                $fallbackKey = $partWithMarks['subject_detail_key'];
+                                // Search through all keys that start with subjectId_examDetailId
+                                foreach ($examClassSubjectsBySubjectDetailSection as $key => $ecsGroup) {
+                                    if (str_starts_with($key, $fallbackKey . '_')) {
+                                        $matchingEcs = $ecsGroup;
+                                        break;
+                                    }
+                                }
+                            }
+                            
+                            $examClassSubjectId = $matchingEcs ? $matchingEcs->first()->id : 0;
                             
                             if ($examClassSubjectId === 0) {
                                 $rowData['subjects'][$subjectGroup['subject_id']] = [
@@ -371,7 +419,8 @@ class Exam12ExamMarkRegisterComp2 extends Component
                                 continue;
                             }
                             
-                            $key = $sectionId . '_' . $studentId . '_' . $examClassSubjectId . '_' . $part['exam_detail_id'];
+                            // IMPORTANT: Use the subject's actual exam_detail_id for marks lookup
+                            $key = $sectionId . '_' . $studentId . '_' . $examClassSubjectId . '_' . $partWithMarks['exam_detail_id'];
                             $marksInfo = $this->marksData[$key] ?? ['marks' => null, 'is_absent' => false, 'grade' => null];
                             
                             $rowData['subjects'][$subjectGroup['subject_id']] = [
@@ -442,13 +491,23 @@ class Exam12ExamMarkRegisterComp2 extends Component
         $this->debugMergedView();
         $examClassSubjects = $this->examClassSubjects instanceof \Illuminate\Support\Collection ? $this->examClassSubjects : collect($this->examClassSubjects);
         
+        // Filter sections based on selectedSectionId
+        $displaySections = $this->selectedSectionId 
+            ? $this->classSections->where('id', $this->selectedSectionId)->values()
+            : $this->classSections;
+        
         $studentsBySection = [];
-        foreach ($this->classSections as $classSection) {
+        foreach ($displaySections as $classSection) {
             $studentsBySection[$classSection->id] = $this->getStudentsBySection($classSection->id);
         }
 
+        // Group exam class subjects by subject_id, exam_detail_id AND myclass_section_id for marksTable
+        $examClassSubjectsBySubjectDetailSection = $examClassSubjects->groupBy(function ($ecs) {
+            return $ecs->subject_id . '_' . $ecs->exam_detail_id . '_' . ($ecs->myclass_section_id ?? 0);
+        });
+
         $marksTable = [];
-        foreach ($this->classSections as $classSection) {
+        foreach ($displaySections as $classSection) {
             $sectionId = $classSection->id;
             $marksTable[$sectionId] = [];
             $sectionStudents = $this->getStudentsBySection($sectionId);
@@ -461,8 +520,28 @@ class Exam12ExamMarkRegisterComp2 extends Component
                         foreach ($subjectGroup['exam_names'] as $examNameGroup) {
                             $marksTable[$sectionId][$studentId][$subjectGroup['subject_id']][$examNameGroup['exam_name_id']] = [];
                             foreach ($examNameGroup['parts'] as $examPart) {
-                                $ecs = $examClassSubjects->firstWhere('subject_id', $subjectGroup['subject_id']);
-                                $examClassSubjectId = $ecs ? $ecs->id : 0;
+                                // Look up exam_class_subject_id: section-specific -> global (0) -> any match
+                                $subjectDetailKey = $subjectGroup['subject_id'] . '_' . $examPart->id . '_' . $sectionId;
+                                $matchingEcs = $examClassSubjectsBySubjectDetailSection->get($subjectDetailKey);
+                                
+                                if (!$matchingEcs) {
+                                    // Fallback to global (myclass_section_id = 0 or NULL)
+                                    $globalKey = $subjectGroup['subject_id'] . '_' . $examPart->id . '_0';
+                                    $matchingEcs = $examClassSubjectsBySubjectDetailSection->get($globalKey);
+                                }
+                                
+                                if (!$matchingEcs) {
+                                    // Final fallback: first match regardless of section
+                                    $fallbackPrefix = $subjectGroup['subject_id'] . '_' . $examPart->id . '_';
+                                    foreach ($examClassSubjectsBySubjectDetailSection as $key => $ecsGroup) {
+                                        if (str_starts_with($key, $fallbackPrefix)) {
+                                            $matchingEcs = $ecsGroup;
+                                            break;
+                                        }
+                                    }
+                                }
+                                
+                                $examClassSubjectId = $matchingEcs ? $matchingEcs->first()->id : 0;
                                 $key = $sectionId . '_' . $studentId . '_' . $examClassSubjectId . '_' . $examPart->id;
                                 $marksTable[$sectionId][$studentId][$subjectGroup['subject_id']][$examNameGroup['exam_name_id']][$examPart->id] = $this->marksData[$key] ?? ['marks' => null, 'is_absent' => false, 'grade' => null];
                             }
@@ -492,12 +571,14 @@ class Exam12ExamMarkRegisterComp2 extends Component
             'mergedExamNamesWithSubjects' => $this->mergedExamNamesWithSubjects,
             'mergedTableRows' => $this->mergedTableRows,
             'classSections' => $this->classSections,
+            'displaySections' => $displaySections,
             'examClassSubjects' => $examClassSubjects,
             'uniqueSubjects' => $uniqueSubjects,
             'filteredSubjects' => $this->filteredSubjects,
             'studentsBySection' => $studentsBySection,
             'marksTable' => $marksTable,
             'showMergedView' => $this->showMergedView,
+            'selectedSectionId' => $this->selectedSectionId,
         ]);
     }
 }

@@ -285,6 +285,7 @@
 
                 @elseif($currentComponent === 'marks_entry.student_mark_sheet')
                     @livewire('exam20-student-mark-sheet-indv-comp')
+                    {{-- @livewire('exam20-student-mark-sheet-indv2-comp') --}}
 
                 @elseif($currentComponent === 'marks_entry.question_papers')
                     <div class="bg-white rounded-lg shadow p-6">

@@ -31,11 +31,12 @@
     </div>
 
     @php
-        $hasActiveClass = isset($classes[$activeTab]);
-        $activeClass = $hasActiveClass ? $classes[$activeTab] : null;
+        $classesArray = $classes->values()->all();
+        $hasActiveClass = isset($classesArray[$activeTab]);
+        $activeClass = $hasActiveClass ? $classesArray[$activeTab] : null;
     @endphp
 
-        @if($hasActiveClass)
+        @if($hasActiveClass && $activeClass)
         @php
             $classSections = $this->getClassSections($activeClass->id);
             $examDetailsGrouped = $this->getExamDetailsForClass($activeClass->id);
@@ -81,7 +82,7 @@
                         >
                             <option value="">-- Select Section --</option>
                             @foreach($classSections as $sec)
-                                <option value="{{ $sec->id }}">{{ $sec->section->name ?? 'N/A' }}</option>
+                                <option value="{{ $sec->id }}">{{ $sec->section ? $sec->section->name : 'N/A' }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -94,7 +95,7 @@
                         >
                             <option value="">-- Select Student --</option>
                             @foreach($students as $stu)
-                                <option value="{{ $stu->id }}">{{ $stu->studentdb->name ?? 'N/A' }} (Roll: {{ $stu->roll_no ?? 'N/A' }})</option>
+                                <option value="{{ $stu->id }}">{{ $stu->studentdb ? $stu->studentdb->name : 'N/A' }} (Roll: {{ $stu->roll_no ?? 'N/A' }})</option>
                             @endforeach
                         </select>
                     </div>
@@ -103,10 +104,10 @@
                             $curStudent = $students->firstWhere('id', $selectedStudentId);
                         @endphp
                         <div class="text-xs text-gray-700 space-y-1">
-                            <div><span class="font-medium">Name:</span> {{ $curStudent->studentdb->name ?? 'N/A' }}</div>
+                            <div><span class="font-medium">Name:</span> {{ $curStudent->studentdb ? $curStudent->studentdb->name : 'N/A' }}</div>
                             <div><span class="font-medium">Roll:</span> {{ $curStudent->roll_no ?? 'N/A' }}</div>
-                            <div><span class="font-medium">Class:</span> {{ $curStudent->myclass->name ?? $activeClass->name }}</div>
-                            <div><span class="font-medium">Section:</span> {{ $curStudent->section->name ?? ($classSections->firstWhere('id', $selectedSectionId)->section->name ?? 'N/A') }}</div>
+                            <div><span class="font-medium">Class:</span> {{ $curStudent->myclass ? $curStudent->myclass->name : $activeClass->name }}</div>
+                            <div><span class="font-medium">Section:</span> {{ $curStudent->section->name ?? (($sec = $classSections->firstWhere('id', $selectedSectionId)) && $sec->section ? $sec->section->name : 'N/A') }}</div>
                         </div>
                     @endif
                 </div>
@@ -122,10 +123,10 @@
         </div>
 
         <!-- Summative Table -->
-        @if($summativeType && ($groupedClassSubjects[$summativeType->id] ?? collect())->count() > 0)
+        @if($summativeType && ($groupedClassSubjects[$summativeType->id ?? ''] ?? collect())->count() > 0)
             @php
-                $summativeSubjects = $groupedClassSubjects[$summativeType->id] ?? collect();
-                $examDetailsByType = $this->getExamDetailsBySubjectType($activeClass->id, $summativeType->id);
+                $summativeSubjects = $groupedClassSubjects[$summativeType->id ?? ''] ?? collect();
+                $examDetailsByType = $this->getExamDetailsBySubjectType($activeClass->id, $summativeType->id ?? 0);
                 
                 $examStructure = [];
                 foreach($examDetailsByType as $examNameId => $detailsByType) {
@@ -160,7 +161,7 @@
                                 @foreach($examNameColspans as $examNameId => $colspan)
                                     @php $examName = $examNames->firstWhere('id', $examNameId); @endphp
                                     <th colspan="{{ $colspan + 1 }}" class="px-3 py-2 text-center font-medium text-gray-600 uppercase tracking-wider bg-blue-50 border border-gray-200">
-                                        {{ $examName->name }}
+                                        {{ $examName ? $examName->name : 'N/A' }}
                                     </th>
                                 @endforeach
                                 <th class="px-3 py-2 text-center font-medium text-gray-600 uppercase tracking-wider bg-yellow-50 border border-gray-200" rowspan="3">Overall Total</th>
@@ -175,10 +176,13 @@
                             <tr>
                                 @foreach($examStructure as $examNameId => $parts)
                                     @foreach($parts as $examPartId => $detail)
-                                        @php $examPartObj = $examParts->firstWhere('id', $examPartId); @endphp
+                                        @php 
+                                            $examPartObj = $examParts->firstWhere('id', $examPartId); 
+                                            $detailObj = $detail; // Exam05Detail object or null
+                                        @endphp
                                         <th class="px-2 py-1 text-center font-medium text-purple-700 bg-purple-50 border border-gray-200">
-                                            <div class="text-[10px] text-gray-500">{{ $examPartObj->name ?? 'N/A' }}</div>
-                                            <div class="text-[10px] text-gray-500">{{ $detail->examMode->name ?? 'Mode' }}</div>
+                                            <div class="text-[10px] text-gray-500">{{ $examPartObj ? $examPartObj->name : 'N/A' }}</div>
+                                            <div class="text-[10px] text-gray-500">{{ $detailObj && $detailObj->examMode ? $detailObj->examMode->name : 'Mode' }}</div>
                                         </th>
                                     @endforeach
                                 @endforeach
@@ -207,6 +211,7 @@
                                         @php $examNameTotalMarks = 0; $examNameTotalFull = 0; @endphp
                                         @foreach($parts as $examPartId => $detail)
                                             @php
+                                                if (!$detail) continue;
                                                 $entry = $this->getMarkEntry($classSubject->subject_id, $detail->id, $sectionId);
                                                 $val = $entry['marks'] ?? null;
                                                 $isAbsent = $entry['is_absent'] ?? false;
@@ -268,7 +273,7 @@
                                         @if($selectedStudentId)
                                             @php
                                                 $overallPercent = $subjectTotalFull > 0 ? round(($subjectTotalMarks / $subjectTotalFull) * 100, 2) : null;
-                                                $overallGrade = ($summativeExamType && !is_null($overallPercent)) ? $this->computeGradeByPercent($overallPercent, $summativeExamType->id) : '';
+$overallGrade = ($summativeExamType && !is_null($overallPercent)) ? $this->computeGradeByPercent($overallPercent, $summativeExamType->id ?? 0) : '';
                                             @endphp
                                             {{ $overallGrade }}
                                         @else
@@ -284,10 +289,10 @@
         @endif
 
         <!-- Formative Table -->
-        @if($formativeType && ($groupedClassSubjects[$formativeType->id] ?? collect())->count() > 0)
+        @if($formativeType && ($groupedClassSubjects[$formativeType->id ?? ''] ?? collect())->count() > 0)
             @php
-                $formativeSubjects = $groupedClassSubjects[$formativeType->id] ?? collect();
-                $examDetailsByType = $this->getExamDetailsBySubjectType($activeClass->id, $formativeType->id);
+                $formativeSubjects = $groupedClassSubjects[$formativeType->id ?? ''] ?? collect();
+                $examDetailsByType = $this->getExamDetailsBySubjectType($activeClass->id, $formativeType->id ?? 0);
                 
                 $examStructure = [];
                 foreach($examDetailsByType as $examNameId => $detailsByType) {
@@ -322,7 +327,7 @@
                                 @foreach($examNameColspans as $examNameId => $colspan)
                                     @php $examName = $examNames->firstWhere('id', $examNameId); @endphp
                                     <th colspan="{{ $colspan }}" class="px-3 py-2 text-center font-medium text-gray-600 uppercase tracking-wider bg-yellow-50 border border-gray-200">
-                                        {{ $examName->name }}
+                                        {{ $examName ? $examName->name : 'N/A' }}
                                     </th>
                                 @endforeach
                             </tr>
@@ -334,10 +339,13 @@
                             <tr>
                                 @foreach($examStructure as $examNameId => $parts)
                                     @foreach($parts as $examPartId => $detail)
-                                        @php $examPartObj = $examParts->firstWhere('id', $examPartId); @endphp
+                                        @php 
+                                            $examPartObj = $examParts->firstWhere('id', $examPartId); 
+                                            $detailObj = $detail;
+                                        @endphp
                                         <th class="px-2 py-1 text-center font-medium text-purple-700 bg-purple-50 border border-gray-200">
-                                            <div class="text-[10px] text-gray-500">{{ $examPartObj->name ?? 'N/A' }}</div>
-                                            <div class="text-[10px] text-gray-500">{{ $detail->examMode->name ?? 'Mode' }}</div>
+                                            <div class="text-[10px] text-gray-500">{{ $examPartObj ? $examPartObj->name : 'N/A' }}</div>
+                                            <div class="text-[10px] text-gray-500">{{ $detailObj && $detailObj->examMode ? $detailObj->examMode->name : 'Mode' }}</div>
                                         </th>
                                     @endforeach
                                 @endforeach
@@ -360,6 +368,7 @@
                                     @foreach($examStructure as $examNameId => $parts)
                                         @foreach($parts as $examPartId => $detail)
                                             @php
+                                                if (!$detail) continue;
                                                 $entry = $this->getMarkEntry($classSubject->subject_id, $detail->id, $sectionId);
                                                 $val = $entry['marks'] ?? null;
                                                 $isAbsent = $entry['is_absent'] ?? false;
@@ -396,14 +405,14 @@
             </div>
         @endif
 
-        @if($selectedStudentId)
+        @if($selectedStudentId && $hasActiveClass)
             <div class="bg-white rounded border overflow-hidden mb-6">
                 <div class="px-4 py-2 border-b text-sm font-medium text-gray-800">Student Mark Sheet</div>
                 <div class="px-4 py-2 text-xs text-gray-700">
                     <div class="font-semibold">{{ $school->name ?? '' }}</div>
-                    <div>Class: {{ $activeClass->name }}</div>
+                    <div>Class: {{ $activeClass->name ?? 'N/A' }}</div>
                     @php $stuRow = $students->firstWhere('id', $selectedStudentId); @endphp
-                    <div>Name: {{ $stuRow->studentdb->name ?? 'N/A' }}</div>
+                    <div>Name: {{ optional($stuRow->studentdb)->name ?? 'N/A' }}</div>
                     <div>Roll: {{ $stuRow->roll_no ?? 'N/A' }}</div>
                     <div>Section: {{ optional($stuRow->section)->name ?? 'N/A' }}</div>
                 </div>
@@ -434,7 +443,7 @@
                                             $firstDetail = $partDetails->first();
                                         @endphp
                                         <th class="px-2 py-1 text-center border border-gray-300">
-                                            <div class="text-[10px] text-gray-600">{{ $examPartObj->name ?? 'Part' }}</div>
+                                            <div class="text-[10px] text-gray-600">{{ $examPartObj ? $examPartObj->name : 'Part' }}</div>
                                             <div class="text-[10px] text-gray-500">{{ optional($firstDetail->examMode)->name ?? 'Mode' }}</div>
                                         </th>
                                     @endforeach
@@ -457,8 +466,8 @@
                                                 $selectedDetail = $partDetails->first(function($d){
                                                     return optional($d->examType)->name === 'Summative';
                                                 }) ?? $partDetails->first();
-                                                $mapping = $selectedDetail ? ($examClassSubjectMap[$sectionId][$selectedDetail->id][$ms->subject_id] ?? null) : null;
-                                                $entry = $mapping ? ($marksMap[$mapping['id']] ?? null) : null;
+                                                $mapping = $selectedDetail ? ($examClassSubjectMap[$sectionId][$selectedDetail->id ?? 0][$ms->subject_id] ?? null) : null;
+                                                $entry = $mapping ? ($marksMap[$mapping['id'] ?? 0] ?? null) : null;
                                             @endphp
                                             <td class="px-3 py-2 text-center border border-gray-300">
                                                 @if($mapping)
@@ -490,29 +499,30 @@
 
         @php
             $overallMarks = 0; $overallFull = 0;
-            if(isset($summativeType)){
-                $classSubjectsSummative = $groupedClassSubjects[$summativeType->id] ?? collect();
-                $examDetailsSummative = $this->getExamDetailsBySubjectType($activeClass->id, $summativeType->id);
+            if(isset($summativeType) && $summativeType && isset($activeClass)){
+                $classSubjectsSummative = $groupedClassSubjects[$summativeType->id ?? ''] ?? collect();
+                $examDetailsSummative = $this->getExamDetailsBySubjectType($activeClass->id ?? 0, $summativeType->id ?? 0);
                 foreach($classSubjectsSummative as $classSubject){
                     foreach($examDetailsSummative as $examNameId => $examDetailsByType){
                         foreach($examDetailsByType->groupBy('exam_type_id') as $examTypeId => $typeDetails){
-                            foreach($typeDetails->groupBy('exam_part_id') as $examPartId => $partDetails){
-                                $examDetail = $partDetails->first();
-                                $entry = ($selectedStudentId) ? $this->getMarkEntry($classSubject->subject_id, $examDetail->id, $sectionId) : null;
-                                $val = $entry['marks'] ?? null;
-                                $isAbsent = $entry['is_absent'] ?? false;
-                                $fm = $this->getFullMarks($classSubject->subject_id, $examDetail->id, $sectionId);
-                                if(!$isAbsent && !is_null($val) && !is_null($fm)){
-                                    $overallMarks += (int)$val;
-                                    $overallFull += (int)$fm;
-                                }
-                            }
+                foreach($typeDetails->groupBy('exam_part_id') as $examPartId => $partDetails){
+                    $examDetail = $partDetails->first();
+                    if (!$examDetail) continue;
+                    $entry = ($selectedStudentId) ? $this->getMarkEntry($classSubject->subject_id, $examDetail->id, $sectionId) : null;
+                    $val = $entry['marks'] ?? null;
+                    $isAbsent = $entry['is_absent'] ?? false;
+                    $fm = $this->getFullMarks($classSubject->subject_id, $examDetail->id, $sectionId);
+                    if(!$isAbsent && !is_null($val) && !is_null($fm)){
+                        $overallMarks += (int)$val;
+                        $overallFull += (int)$fm;
+                    }
+                }
                         }
                     }
                 }
             }
             $overallPercent = $overallFull > 0 ? round(($overallMarks / $overallFull) * 100, 2) : null;
-            $overallGrade = ($summativeExamType && !is_null($overallPercent)) ? $this->computeGradeByPercent($overallPercent, $summativeExamType->id) : '';
+            $overallGrade = ($summativeExamType && !is_null($overallPercent)) ? $this->computeGradeByPercent($overallPercent, $summativeExamType->id ?? 0) : '';
         @endphp
         <div class="mt-6 bg-white rounded border">
             <div class="px-4 py-2 border-b text-sm font-medium text-gray-800">Overall Result & Promotion</div>

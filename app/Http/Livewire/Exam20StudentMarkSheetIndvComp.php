@@ -52,7 +52,33 @@ class Exam20StudentMarkSheetIndvComp extends Component
         $this->session = Session::orderBy('id')->first();
         $this->gradesMap = Exam08Grade::all()->keyBy('id');
 
+        // Ensure default exam types exist
+        $this->ensureDefaultExamTypes();
+        $this->ensureDefaultSubjectTypes();
+
         $this->refreshActiveClassData();
+    }
+
+    protected function ensureDefaultExamTypes()
+    {
+        $defaultTypes = ['Summative', 'Formative'];
+        foreach ($defaultTypes as $typeName) {
+            if (!$this->examTypes->firstWhere('name', $typeName)) {
+                Exam02Type::firstOrCreate(['name' => $typeName]);
+            }
+        }
+        $this->examTypes = Exam02Type::orderBy('name')->get();
+    }
+
+    protected function ensureDefaultSubjectTypes()
+    {
+        $defaultTypes = ['Summative', 'Formative'];
+        foreach ($defaultTypes as $typeName) {
+            if (!$this->subjectTypes->firstWhere('name', $typeName)) {
+                SubjectType::firstOrCreate(['name' => $typeName]);
+            }
+        }
+        $this->subjectTypes = SubjectType::orderBy('name')->get();
     }
 
     public function setActiveTab($index)
@@ -81,26 +107,43 @@ class Exam20StudentMarkSheetIndvComp extends Component
 
     public function refreshActiveClassData()
     {
-        if (!isset($this->classes[$this->activeTab])) {
+        $classesArray = $this->classes->values()->all();
+        if (!isset($classesArray[$this->activeTab])) {
             $this->sections = [];
             $this->students = [];
             return;
         }
-        $classId = $this->classes[$this->activeTab]->id;
+        $classId = $classesArray[$this->activeTab]->id;
         $this->sections = MyclassSection::where('myclass_id', $classId)
             ->with('section')
             ->orderBy('section_id')
             ->get();
 
         // Load all students for the active class (like Exam12 register)
-        $this->students = Studentcr::where('myclass_id', $classId)
-            ->with(['studentdb', 'myclass', 'section'])
-            ->orderBy('section_id')
-            ->orderBy('roll_no')
-            ->get();
+        $allStudents = collect();
+        foreach ($this->sections as $classSection) {
+            $sectionId = $classSection->section_id ?? 0;
+            $sectionName = $classSection->section ? $classSection->section->name : 'N/A';
+            
+            $students = Studentcr::where('myclass_id', $classSection->myclass_id)
+                ->where('section_id', $sectionId)
+                ->with(['studentdb', 'myclass', 'section'])
+                ->orderBy('roll_no')
+                ->get();
+            
+            foreach ($students as $student) {
+                $student->myclass_section_id = $classSection->id;
+                $student->section_name = $sectionName;
+            }
+            
+            $allStudents = $allStudents->merge($students);
+        }
+        $this->students = $allStudents;
 
         // Prefetch exam class-subject mapping for this class PER SECTION
-        $ecs = Exam06ClassSubject::where('myclass_id', $classId)->get();
+        $ecs = Exam06ClassSubject::where('myclass_id', $classId)
+            ->with(['examDetail.examName', 'examDetail.examType', 'examDetail.examPart', 'examDetail.examMode', 'subject'])
+            ->get();
         $this->examClassSubjectMap = [];
         foreach ($ecs as $item) {
             $sectionId = $item->myclass_section_id ?? 0; // fallback for NULL section_id
@@ -135,6 +178,26 @@ class Exam20StudentMarkSheetIndvComp extends Component
             ->groupBy('exam_name_id');
     }
 
+    public function getExamClassSubjectsForClass($classId)
+    {
+        $query = Exam06ClassSubject::where('myclass_id', $classId)
+            ->with(['myclass', 'subject', 'examDetail.examName', 'examDetail.examType', 'examDetail.examPart']);
+
+        if ($this->selectedExamNameId) {
+            $query->whereHas('examDetail', function ($q) {
+                $q->where('exam_name_id', $this->selectedExamNameId);
+            });
+        }
+
+        if ($this->selectedExamTypeId) {
+            $query->whereHas('examDetail', function ($q) {
+                $q->where('exam_type_id', $this->selectedExamTypeId);
+            });
+        }
+
+        return $query->orderBy('subject_id')->get();
+    }
+
     public function getClassSections($classId)
     {
         return MyclassSection::where('myclass_id', $classId)
@@ -149,8 +212,9 @@ class Exam20StudentMarkSheetIndvComp extends Component
         if (!$myclassSection) {
             return collect();
         }
+        $sectionId = $myclassSection->section_id ?? 0;
         return Studentcr::where('myclass_id', $myclassSection->myclass_id)
-            ->where('section_id', $myclassSection->section_id)
+            ->where('section_id', $sectionId)
             ->with(['studentdb', 'myclass', 'section'])
             ->orderBy('roll_no')
             ->get();
@@ -169,20 +233,32 @@ class Exam20StudentMarkSheetIndvComp extends Component
             if (!$student) {
                 return;
             }
-            $sec = $this->sections->firstWhere('section_id', $student->section_id);
+            $studentSectionId = $student->section_id ?? 0;
+            $sec = $this->sections->firstWhere('section_id', $studentSectionId);
             if (!$sec) {
                 return;
             }
             $myclassSectionId = $sec->id;
         }
 
-        // Fetch marks for this student in this section OR NULL section (legacy)
-        $entries = Exam10MarksEntry::where(function ($q) use ($myclassSectionId) {
+        // Get current session
+        $sessionId = $this->session ? $this->session->id : null;
+
+        // Fetch marks for this student in this section (with session filter)
+        $query = Exam10MarksEntry::where('studentcr_id', $this->selectedStudentId);
+        
+        if ($myclassSectionId) {
+            $query->where(function ($q) use ($myclassSectionId) {
                 $q->where('myclass_section_id', $myclassSectionId)
                   ->orWhereNull('myclass_section_id');
-            })
-            ->where('studentcr_id', $this->selectedStudentId)
-            ->get();
+            });
+        }
+        
+        if ($sessionId) {
+            $query->where('session_id', $sessionId);
+        }
+
+        $entries = $query->get();
         foreach ($entries as $e) {
             $this->marksMap[$e->exam_class_subject_id] = [
                 'marks' => $e->exam_marks,
@@ -195,7 +271,13 @@ class Exam20StudentMarkSheetIndvComp extends Component
     public function getMarkEntry($subjectId, $examDetailId, $sectionId = null)
     {
         $sectionId = $sectionId ?? 0;
+        
+        // Try exact section first, then fallback to 0 (for NULL myclass_section_id)
         $mapping = $this->examClassSubjectMap[$sectionId][$examDetailId][$subjectId] ?? null;
+        if (!$mapping && $sectionId !== 0) {
+            $mapping = $this->examClassSubjectMap[0][$examDetailId][$subjectId] ?? null;
+        }
+        
         $examClassSubjectId = $mapping['id'] ?? null;
         if (!$examClassSubjectId) {
             return null;
@@ -206,32 +288,34 @@ class Exam20StudentMarkSheetIndvComp extends Component
     public function getFullMarks($subjectId, $examDetailId, $sectionId = null)
     {
         $sectionId = $sectionId ?? 0;
+        
+        // Try exact section first, then fallback to 0
         $mapping = $this->examClassSubjectMap[$sectionId][$examDetailId][$subjectId] ?? null;
+        if (!$mapping && $sectionId !== 0) {
+            $mapping = $this->examClassSubjectMap[0][$examDetailId][$subjectId] ?? null;
+        }
+        
         return $mapping['full_marks'] ?? null;
     }
 
     public function getExamDetailsBySubjectType($classId, $subjectTypeId)
     {
-        $examDetails = Exam05Detail::where('myclass_id', $classId)
-            ->with(['examName', 'examType', 'examPart', 'examMode'])
-            ->orderBy('exam_name_id')
-            ->orderBy('exam_type_id')
-            ->orderBy('exam_part_id')
-            ->get();
-
         $subjectType = SubjectType::find($subjectTypeId);
         if (!$subjectType) {
             return collect();
         }
 
-        $filtered = $examDetails->filter(function ($detail) use ($subjectType) {
-            return $detail->examType && (
-                strtolower($detail->examType->name) === strtolower($subjectType->name)
-                || $detail->exam_type_id == $subjectType->id
-            );
-        });
+        $examDetails = Exam05Detail::where('myclass_id', $classId)
+            ->with(['examName', 'examType', 'examPart', 'examMode'])
+            ->whereHas('examType', function ($q) use ($subjectType) {
+                $q->where('name', $subjectType->name);
+            })
+            ->orderBy('exam_name_id')
+            ->orderBy('exam_type_id')
+            ->orderBy('exam_part_id')
+            ->get();
 
-        return $filtered->groupBy('exam_name_id');
+        return $examDetails->groupBy('exam_name_id');
     }
 
     public function computeGradeByPercent($percent, $examTypeId)

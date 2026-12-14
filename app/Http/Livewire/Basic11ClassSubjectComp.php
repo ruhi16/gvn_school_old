@@ -27,8 +27,8 @@ class Basic11ClassSubjectComp extends Component
         // Assuming subject_type_id or similar. 
         // Let's assume sorting by subject_type_id desc is sufficient as per prompt.
         $subjects = Subject::with('subjectType')
+            ->orderBy('id', 'asc') // Secondary sort for clean list
             ->orderBy('subject_type_id', 'desc')
-            ->orderBy('name', 'asc') // Secondary sort for clean list
             ->get();
 
         // 2. MyClasses as columns
