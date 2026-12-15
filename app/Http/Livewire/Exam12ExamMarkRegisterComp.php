@@ -26,6 +26,7 @@ class Exam12ExamMarkRegisterComp extends Component
     public $examDetailsGrouped = [];
     public $classSubjects = [];
     public $examClassSubjectMap = [];
+    public $allExamDetailIds = [];
     public $marksData = [];
     public $isEditing = false;
     public $selectedSession = '';
@@ -76,7 +77,7 @@ class Exam12ExamMarkRegisterComp extends Component
             ->get();
 
         $this->students = Studentcr::where('myclass_id', $classId)
-            ->with(['studentdb', 'section'])
+            ->with(['studentdb', 'section', 'myclassSection'])
             ->orderBy('section_id')
             ->orderBy('roll_no')
             ->get();
@@ -94,31 +95,26 @@ class Exam12ExamMarkRegisterComp extends Component
         foreach ($this->sections as $myclassSection) {
             $sectionId = $myclassSection->id;
 
-            $examDetailQuery = Exam05Detail::where('myclass_id', $classId)
+            // Exam details are not section-specific - they apply to all sections
+            $examDetails = Exam05Detail::where('myclass_id', $classId)
                 ->with(['examName', 'examPart', 'examType'])
                 ->orderBy('exam_name_id')
-                ->orderBy('exam_part_id');
-
-            if ($hasExamDetailSectionColumn) {
-                $examDetailQuery->where(function ($q) use ($sectionId) {
-                    $q->where('myclass_section_id', $sectionId)
-                      ->orWhereNull('myclass_section_id');
-                });
-            }
-
-            $examDetails = $examDetailQuery->get();
+                ->orderBy('exam_part_id')
+                ->get();
 
             $sectionGrouped = [];
             foreach ($examDetails as $detail) {
                 $sectionGrouped[$detail->exam_name_id][$detail->exam_part_id][] = $detail;
+                $this->allExamDetailIds[$detail->id] = $detail->id;
             }
             $this->examDetailsGrouped[$sectionId] = $sectionGrouped;
 
             $ecsQuery = Exam06ClassSubject::where('myclass_id', $classId)
                 ->where(function ($q) use ($sectionId) {
                     $q->where('myclass_section_id', $sectionId)
-                      ->orWhereNull('myclass_section_id');
+                        ->orWhereNull('myclass_section_id');
                 })
+                ->with(['subject', 'examDetail'])
                 ->get();
 
             $sectionMap = [];
@@ -159,13 +155,24 @@ class Exam12ExamMarkRegisterComp extends Component
             $loadSessionId = $latestSession ? $latestSession->id : 1;
         }
 
+        // Get all exam details for this class to get the exam_detail_ids
+        // Exam details are not section-specific - they apply to all sections
+        $examDetails = Exam05Detail::where('myclass_id', $classId)->get();
+
+        // Get all exam_class_subject_ids for this class
+        $ecsIds = Exam06ClassSubject::where('myclass_id', $classId)->pluck('id')->toArray();
+
         $sectionIds = array_values($studentSectionMap);
 
-        $marksEntries = Exam10MarksEntry::where(function ($q) use ($sectionIds) {
-                $q->whereIn('myclass_section_id', $sectionIds)
-                  ->orWhereNull('myclass_section_id');
+        // Load marks entries for students in this class
+        // Section-specific marks are handled through myclass_section_id in the marks_entries table
+        $marksEntries = Exam10MarksEntry::whereHas('studentcr', function ($q) use ($classId) {
+            $q->where('myclass_id', $classId);
+        })
+            ->where(function ($q) use ($loadSessionId) {
+                $q->where('session_id', $loadSessionId)
+                    ->orWhereNull('session_id');
             })
-            ->where('session_id', $loadSessionId)
             ->get();
 
         foreach ($marksEntries as $entry) {
@@ -286,6 +293,7 @@ class Exam12ExamMarkRegisterComp extends Component
     {
         return view('livewire.exam12-exam-mark-register-comp', [
             'activeClass' => isset($this->classes[$this->activeTab]) ? $this->classes[$this->activeTab] : null,
+            'allExamDetailIds' => $this->allExamDetailIds,
         ]);
     }
 }

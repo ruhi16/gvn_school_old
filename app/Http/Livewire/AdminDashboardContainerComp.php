@@ -123,6 +123,8 @@ class AdminDashboardContainerComp extends Component
                     ['name' => 'Mark Register', 'component' => 'marks_entry.mark_register', 'model' => null],
                     ['name' => 'Teacher Marks Entry', 'component' => 'marks_entry.teacher_marks_entry', 'model' => null],
                     ['name' => 'Student Mark Sheet', 'component' => 'marks_entry.student_mark_sheet', 'model' => null],
+                    ['name' => 'Class Mark Sheet', 'component' => 'marks_entry.class_mark_sheet', 'model' => null],
+                    ['name' => 'Class Rank', 'component' => 'marks_entry.class_rank', 'model' => null],
                     ['name' => 'Question Papers', 'component' => 'marks_entry.question_papers', 'model' => Exam11QuestionPaper::class],
                 ],
                 'model' => Exam10MarksEntry::class,

@@ -278,7 +278,7 @@
                     @livewire('exam10-exam-marks-entry-comp')
 
                 @elseif($currentComponent === 'marks_entry.mark_register')
-                    @livewire('exam12-exam-mark-register-comp2')
+                    @livewire('exam12-exam-mark-register-comp')
 
                 @elseif($currentComponent === 'marks_entry.teacher_marks_entry')
                     @livewire('exam15-teacher-marks-entry-comp')
@@ -286,6 +286,8 @@
                 @elseif($currentComponent === 'marks_entry.student_mark_sheet')
                     @livewire('exam20-student-mark-sheet-indv-comp')
                     {{-- @livewire('exam20-student-mark-sheet-indv2-comp') --}}
+
+                
 
                 @elseif($currentComponent === 'marks_entry.question_papers')
                     <div class="bg-white rounded-lg shadow p-6">

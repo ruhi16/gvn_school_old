@@ -98,6 +98,17 @@
                             foreach($sectionExamDetailsGrouped as $examNameId => $examParts) {
                                 $totalExamRows += count($examParts);
                             }
+
+                            // Get all exam detail IDs for this section
+                            $allExamDetailIds = [];
+                            foreach ($sectionExamDetailsGrouped as $examNameId => $examParts) {
+                                foreach ($examParts as $examPartId => $details) {
+                                    foreach ($details as $detail) {
+                                        $allExamDetailIds[] = $detail->id;
+                                    }
+                                }
+                            }
+                            $allExamDetailIds = array_unique($allExamDetailIds);
                         @endphp
 
                         <div class="border border-gray-300">
@@ -111,13 +122,20 @@
                                         @php
                                             $summativeSubjects = $classSubjects->filter(function($ms){ return strtolower($ms->subject->subjectType->name ?? '') === 'summative'; });
                                             $formativeSubjects = $classSubjects->filter(function($ms){ return strtolower($ms->subject->subjectType->name ?? '') === 'formative'; });
+                                            
+                                            // Calculate total columns
+                                            $totalSummativeCols = $summativeSubjects->count();
+                                            $totalFormativeCols = $formativeSubjects->count();
+                                            $totalSubjectCols = $totalSummativeCols + $totalFormativeCols;
                                         @endphp
                                         <tr class="bg-gray-200 text-gray-600 uppercase">
                                             <th class="border border-gray-300 px-2 py-1 text-left w-32">Student</th>
                                             <th class="border border-gray-300 px-2 py-1 text-left w-24">Exam</th>
                                             <th class="border border-gray-300 px-2 py-1 text-left w-24">Part</th>
-                                            <th colspan="{{ $summativeSubjects->count() + 1 }}" class="border border-gray-300 px-2 py-1 text-center">Summative</th>
-                                            <th colspan="{{ $formativeSubjects->count() + 1 }}" class="border border-gray-300 px-2 py-1 text-center">Formative</th>
+                                            <th colspan="{{ $totalSummativeCols + 1 }}" class="border border-gray-300 px-2 py-1 text-center">Summative</th>
+                                            <th colspan="{{ $totalFormativeCols + 1 }}" class="border border-gray-300 px-2 py-1 text-center">Formative</th>
+                                            <th class="border border-gray-300 px-2 py-1 text-center bg-gray-100" rowspan="2">Exam<br>Total</th>
+                                            <th class="border border-gray-300 px-2 py-1 text-center bg-gray-100" rowspan="2">Grade</th>
                                         </tr>
                                         <tr class="bg-gray-100 text-gray-600 uppercase">
                                             <th class="border border-gray-300 px-2 py-1 text-left w-32"></th>
@@ -146,121 +164,145 @@
                                         </tr>
                                     </thead>
                                     <tbody class="bg-white">
-                                            @foreach($sectionStudents as $student)
-                                                @php $isFirstStudentRow = true; @endphp
-                                                
-                                                @foreach($sectionExamDetailsGrouped as $examNameId => $examParts)
-                                                    @php 
-                                                        $examName = $examParts[array_key_first($examParts)][0]->examName->name ?? 'Exam';
-                                                        $isFirstExamRow = true;
-                                                        $examRowCount = count($examParts);
-                                                    @endphp
+                                        @foreach($sectionStudents as $student)
+                                            @php $isFirstStudentRow = true; @endphp
+                                            
+                                            @foreach($sectionExamDetailsGrouped as $examNameId => $examParts)
+                                                @php 
+                                                    $examName = $examParts[array_key_first($examParts)][0]->examName->name ?? 'Exam';
+                                                    $isFirstExamRow = true;
+                                                    $examRowCount = count($examParts);
                                                     
-                                                    @foreach($examParts as $examPartId => $details)
-                                                        @php 
-                                                            $detail = $details[0]; 
-                                                            $baseDetail = $detail;
-                                                        @endphp
-                                                        <tr class="hover:bg-gray-50">
-                                                            <!-- Student Column -->
-                                                            @if($isFirstStudentRow)
-                                                                <td rowspan="{{ $totalExamRows }}" class="border border-gray-300 px-2 py-1 align-top bg-white">
-                                                                    <div class="font-bold">{{ $student->studentdb->name ?? 'N/A' }}</div>
-                                                                    <div class="text-gray-500">Roll: {{ $student->roll_no }}</div>
-                                                                </td>
-                                                                @php $isFirstStudentRow = false; @endphp
-                                                            @endif
-                                                            
-                                                            <!-- Exam Name Column -->
-                                                            @if($isFirstExamRow)
-                                                                <td rowspan="{{ $examRowCount }}" class="border border-gray-300 px-2 py-1 align-top bg-gray-50 font-medium">
-                                                                    {{ $examName }}
-                                                                </td>
-                                                                @php $isFirstExamRow = false; @endphp
-                                                            @endif
-                                                            
-                                                            <!-- Exam Part Column -->
-                                                            <td class="border border-gray-300 px-2 py-1 bg-gray-50">
-                                                                {{ $detail->examPart->name ?? 'Part' }}
-                                                            </td>
-                                                            @php
-                                                                $summDetail = collect($details)->first(function($d){ return ($d->exam_type_id ?? null) === 1; });
-                                                                $summMarksSum = null;
-                                                                if ($summDetail) {
-                                                                    $ecsMap = $sectionExamClassSubjectMap[$summDetail->id] ?? [];
-                                                                    $total = 0;
-                                                                    $hasAny = false;
-                                                                    foreach ($ecsMap as $subId => $map) {
-                                                                        $key = $student->id . '_' . $map['id'];
-                                                                        $entry = $marksData[$key] ?? null;
-                                                                        if ($entry && !($entry['is_absent'] ?? false) && isset($entry['exam_marks'])) {
-                                                                            $total += $entry['exam_marks'];
-                                                                            $hasAny = true;
-                                                                        }
-                                                                    }
-                                                                    $summMarksSum = $hasAny ? $total : null;
+                                                    // Calculate overall exam total and grade for this student for this exam name
+                                                    $examTotal = 0;
+                                                    $hasAnyMarks = false;
+                                                    $totalFullMarks = 0;
+                                                    
+                                                    foreach ($examParts as $examPartId => $details) {
+                                                        foreach ($details as $detail) {
+                                                            $ecsMap = $sectionExamClassSubjectMap[$detail->id] ?? [];
+                                                            foreach ($ecsMap as $subId => $map) {
+                                                                $key = $student->id . '_' . $map['id'];
+                                                                $entry = $marksData[$key] ?? null;
+                                                                if ($entry && !($entry['is_absent'] ?? false) && isset($entry['exam_marks'])) {
+                                                                    $examTotal += $entry['exam_marks'];
+                                                                    $totalFullMarks += $map['full_marks'];
+                                                                    $hasAnyMarks = true;
                                                                 }
-                                                            @endphp
-                                                            <td class="border border-gray-300 px-1 py-1 text-center bg-blue-100">
-                                                                <div class="font-medium text-gray-800">{{ $summDetail->id ?? '-' }}</div>
-                                                                <div class="text-[10px] text-gray-600">{{ $summMarksSum !== null ? $summMarksSum : '-' }}</div>
+                                                            }
+                                                        }
+                                                    }
+                                                    
+                                                    $examGrade = '';
+                                                    if ($hasAnyMarks && $totalFullMarks > 0) {
+                                                        $examPercentage = ($examTotal / $totalFullMarks) * 100;
+                                                        $examGrade = \App\Models\Exam08Grade::calculateGrade($examPercentage, 'summative');
+                                                    }
+                                                @endphp
+                                                
+                                                @foreach($examParts as $examPartId => $details)
+                                                    @php 
+                                                        $detail = $details[0]; 
+                                                        $baseDetail = $detail;
+                                                    @endphp
+                                                    <tr class="hover:bg-gray-50">
+                                                        <!-- Student Column -->
+                                                        @if($isFirstStudentRow)
+                                                            <td rowspan="{{ $totalExamRows }}" class="border border-gray-300 px-2 py-1 align-top bg-white">
+                                                                <div class="font-bold">{{ $student->studentdb->name ?? 'N/A' }}</div>
+                                                                <div class="text-gray-500">Roll: {{ $student->roll_no }}</div>
                                                             </td>
-                                                            
-                                                            <!-- Marks Cells -->
-                                                            @foreach($summativeSubjects as $ms)
-                                                                @php
-                                                                     $subjectId = $ms->subject_id;
-                                                                     $subjectTypeName = strtolower($ms->subject->subjectType->name ?? '');
-                                                                     $expectedTypeId = 1;
-                                                                     $selectedDetail = collect($details)->first(function($d) use ($expectedTypeId, $subjectId, $sectionExamClassSubjectMap){
-                                                                         return ($d->exam_type_id ?? null) === $expectedTypeId
-                                                                             && isset($sectionExamClassSubjectMap[$d->id][$subjectId]);
-                                                                     });
-                                                                     // Check if mapping exists using our pre-loaded map
-                                                                     $mapping = $selectedDetail ? ($sectionExamClassSubjectMap[$selectedDetail->id][$subjectId] ?? null) : null;
-                                                                     
-                                                                     // Key for marks: {student_id}_{exam_class_subject_id}
-                                                                     $key = $mapping ? ($student->id . '_' . $mapping['id']) : null;
-                                                                     $markEntry = $key ? ($marksData[$key] ?? null) : null;
-                                                                     
-                                                                     $bgColor = $mapping ? 'bg-white' : 'bg-gray-100';
-                                                                 @endphp
-                                                               
-                                                                <td class="border border-gray-300 px-1 py-1 text-center {{ $bgColor }}">
-                                                                @if($mapping)
-                                                                    @if($isEditing)
-                                                                        <div class="flex flex-col items-center space-y-1">
-                                                                            <input type="number" 
-                                                                                   wire:model.defer="marksData.{{ $key }}.exam_marks"
-                                                                                   class="w-12 text-center text-xs border border-gray-300 rounded p-1 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                                                                                   placeholder="-"
-                                                                                   {{ ($markEntry['is_absent'] ?? false) ? 'disabled' : '' }}
-                                                                            >
-                                                                            <div class="flex items-center space-x-1">
-                                                                                <input type="checkbox" 
-                                                                                       wire:model.defer="marksData.{{ $key }}.is_absent"
-                                                                                       class="h-3 w-3 text-red-600 focus:ring-red-500 border-gray-300 rounded"
-                                                                                >
-                                                                                <span class="text-[10px] text-gray-500">AB</span>
-                                                                            </div>
-                                                                            <div class="text-[10px] text-gray-400">ECS: {{ $mapping['id'] }}</div>
-                                                                        </div>
-                                                                    @else
-                                                                        @if(isset($markEntry['is_absent']) && $markEntry['is_absent'])
-                                                                            <span class="text-red-600 font-bold">AB</span>
-                                                                        @elseif(isset($markEntry['exam_marks']) && $markEntry['exam_marks'] !== null)
-                                                                            <span class="font-medium text-gray-800">{{ $markEntry['exam_marks'] }}</span>
-                                                                        @else
-                                                                            <span class="text-gray-300">-</span>
-                                                                        @endif
-                                                                        <div class="text-[10px] text-gray-400">ECS: {{ $mapping['id'] }}</div>
-                                                                    @endif
-                                                                @else
+                                                            @php $isFirstStudentRow = false; @endphp
+                                                        @endif
+                                                        
+                                                        <!-- Exam Name Column -->
+                                                        @if($isFirstExamRow)
+                                                            <td rowspan="{{ $examRowCount }}" class="border border-gray-300 px-2 py-1 align-top bg-gray-50 font-medium">
+                                                                {{ $examName }}
+                                                            </td>
+                                                            @php $isFirstExamRow = false; @endphp
+                                                        @endif
+                                                        
+                                                        <!-- Exam Part Column -->
+                                                        <td class="border border-gray-300 px-2 py-1 bg-gray-50">
+                                                            {{ $detail->examPart->name ?? 'Part' }}
+                                                        </td>
+                                                        
+                                                        <!-- Summative Part -->
+                                                        @php
+                                                            $summDetail = collect($details)->first(function($d){ return ($d->exam_type_id ?? null) === 1; });
+                                                            $summMarksSum = null;
+                                                            if ($summDetail) {
+                                                                $ecsMap = $sectionExamClassSubjectMap[$summDetail->id] ?? [];
+                                                                $total = 0;
+                                                                $hasAny = false;
+                                                                foreach ($ecsMap as $subId => $map) {
+                                                                    $key = $student->id . '_' . $map['id'];
+                                                                    $entry = $marksData[$key] ?? null;
+                                                                    if ($entry && !($entry['is_absent'] ?? false) && isset($entry['exam_marks'])) {
+                                                                        $total += $entry['exam_marks'];
+                                                                        $hasAny = true;
+                                                                    }
+                                                                }
+                                                                $summMarksSum = $hasAny ? $total : null;
+                                                            }
+                                                        @endphp
+                                                        <td class="border border-gray-300 px-1 py-1 text-center bg-blue-100">
+                                                            <div class="font-medium text-gray-800">{{ $summDetail->id ?? '-' }}</div>
+                                                            <div class="text-[10px] text-gray-600">{{ $summMarksSum !== null ? $summMarksSum : '-' }}</div>
+                                                        </td>
+                                                        
+                                                        <!-- Marks Cells - Summative Subjects -->
+                                                        @foreach($summativeSubjects as $ms)
+                                                            @php
+                                                                 $subjectId = $ms->subject_id;
+                                                                 $expectedTypeId = 1;
+                                                                 $selectedDetail = collect($details)->first(function($d) use ($expectedTypeId, $subjectId, $sectionExamClassSubjectMap){
+                                                                     return ($d->exam_type_id ?? null) === $expectedTypeId
+                                                                         && isset($sectionExamClassSubjectMap[$d->id][$subjectId]);
+                                                                 });
+                                                                 $mapping = $selectedDetail ? ($sectionExamClassSubjectMap[$selectedDetail->id][$subjectId] ?? null) : null;
+                                                                 
+                                                                 $key = $mapping ? ($student->id . '_' . $mapping['id']) : null;
+                                                                 $markEntry = $key ? ($marksData[$key] ?? null) : null;
+                                                                 
+                                                                 $bgColor = $mapping ? 'bg-white' : 'bg-gray-100';
+                                                             @endphp
+                                                           
+                                                            <td class="border border-gray-300 px-1 py-1 text-center {{ $bgColor }}">
+                                                                @if(!$mapping)
                                                                     <span class="text-gray-300 text-[10px]">N/A</span>
+                                                                @elseif($isEditing)
+                                                                    <div class="flex flex-col items-center space-y-1">
+                                                                        <input type="number" 
+                                                                               wire:model.defer="marksData.{{ $key }}.exam_marks"
+                                                                               class="w-12 text-center text-xs border border-gray-300 rounded p-1 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                                                                               placeholder="-"
+                                                                               {{ ($markEntry['is_absent'] ?? false) ? 'disabled' : '' }}
+                                                                        >
+                                                                        <div class="flex items-center space-x-1">
+                                                                            <input type="checkbox" 
+                                                                                   wire:model.defer="marksData.{{ $key }}.is_absent"
+                                                                                   class="h-3 w-3 text-red-600 focus:ring-red-500 border-gray-300 rounded"
+                                                                            >
+                                                                            <span class="text-[10px] text-gray-500">AB</span>
+                                                                        </div>
+                                                                        <div class="text-[10px] text-gray-400">ECS: {{ $mapping['id'] }}</div>
+                                                                    </div>
+                                                                @elseif(isset($markEntry['is_absent']) && $markEntry['is_absent'])
+                                                                    <span class="text-red-600 font-bold">AB</span>
+                                                                    <div class="text-[10px] text-gray-400">ECS: {{ $mapping['id'] }}</div>
+                                                                @elseif(isset($markEntry['exam_marks']) && $markEntry['exam_marks'] !== null)
+                                                                    <span class="font-medium text-gray-800">{{ $markEntry['exam_marks'] }}</span>
+                                                                    <div class="text-[10px] text-gray-400">ECS: {{ $mapping['id'] }}</div>
+                                                                @else
+                                                                    <span class="text-gray-300">-</span>
+                                                                    <div class="text-[10px] text-gray-400">ECS: {{ $mapping['id'] }}</div>
                                                                 @endif
                                                             </td>
                                                         @endforeach
                                                         
+                                                        <!-- Formative Part -->
                                                         @php
                                                             $formDetail = collect($details)->first(function($d){ return ($d->exam_type_id ?? null) === 2; });
                                                         @endphp
@@ -268,6 +310,7 @@
                                                             {{ $formDetail->id ?? '-' }}
                                                         </td>
                                                         
+                                                        <!-- Marks Cells - Formative Subjects -->
                                                         @foreach($formativeSubjects as $ms)
                                                             @php
                                                                 $subjectId = $ms->subject_id;
@@ -282,42 +325,99 @@
                                                                 $bgColor = $mapping ? 'bg-white' : 'bg-gray-100';
                                                             @endphp
                                                             <td class="border border-gray-300 px-1 py-1 text-center {{ $bgColor }}">
-                                                                @if($mapping)
-                                                                    @if($isEditing)
-                                                                        <div class="flex flex-col items-center space-y-1">
-                                                                            <input type="number" 
-                                                                                   wire:model.defer="marksData.{{ $key }}.exam_marks"
-                                                                                   class="w-12 text-center text-xs border border-gray-300 rounded p-1 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                                                                                   placeholder="-"
-                                                                                   {{ ($markEntry['is_absent'] ?? false) ? 'disabled' : '' }}
-                                                                            >
-                                                                            <div class="flex items-center space-x-1">
-                                                                                <input type="checkbox" 
-                                                                                       wire:model.defer="marksData.{{ $key }}.is_absent"
-                                                                                       class="h-3 w-3 text-red-600 focus:ring-red-500 border-gray-300 rounded"
-                                                                                >
-                                                                                <span class="text-[10px] text-gray-500">AB</span>
-                                                                            </div>
-                                                                            <div class="text-[10px] text-gray-400">ECS: {{ $mapping['id'] }}</div>
-                                                                        </div>
-                                                                    @else
-                                                                        @if(isset($markEntry['is_absent']) && $markEntry['is_absent'])
-                                                                            <span class="text-red-600 font-bold">AB</span>
-                                                                        @elseif(isset($markEntry['exam_marks']) && $markEntry['exam_marks'] !== null)
-                                                                            <span class="font-medium text-gray-800">{{ $markEntry['exam_marks'] }}</span>
-                                                                        @else
-                                                                            <span class="text-gray-300">-</span>
-                                                                        @endif
-                                                                        <div class="text-[10px] text-gray-400">ECS: {{ $mapping['id'] }}</div>
-                                                                    @endif
-                                                                @else
+                                                                @if(!$mapping)
                                                                     <span class="text-gray-300 text-[10px]">N/A</span>
+                                                                @elseif($isEditing)
+                                                                    <div class="flex flex-col items-center space-y-1">
+                                                                        <input type="number" 
+                                                                               wire:model.defer="marksData.{{ $key }}.exam_marks"
+                                                                               class="w-12 text-center text-xs border border-gray-300 rounded p-1 focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                                                                               placeholder="-"
+                                                                               {{ ($markEntry['is_absent'] ?? false) ? 'disabled' : '' }}
+                                                                        >
+                                                                        <div class="flex items-center space-x-1">
+                                                                            <input type="checkbox" 
+                                                                                   wire:model.defer="marksData.{{ $key }}.is_absent"
+                                                                                   class="h-3 w-3 text-red-600 focus:ring-red-500 border-gray-300 rounded"
+                                                                            >
+                                                                            <span class="text-[10px] text-gray-500">AB</span>
+                                                                        </div>
+                                                                        <div class="text-[10px] text-gray-400">ECS: {{ $mapping['id'] }}</div>
+                                                                    </div>
+                                                                @elseif(isset($markEntry['is_absent']) && $markEntry['is_absent'])
+                                                                    <span class="text-red-600 font-bold">AB</span>
+                                                                    <div class="text-[10px] text-gray-400">ECS: {{ $mapping['id'] }}</div>
+                                                                @elseif(isset($markEntry['exam_marks']) && $markEntry['exam_marks'] !== null)
+                                                                    <span class="font-medium text-gray-800">{{ $markEntry['exam_marks'] }}</span>
+                                                                    <div class="text-[10px] text-gray-400">ECS: {{ $mapping['id'] }}</div>
+                                                                @else
+                                                                    <span class="text-gray-300">-</span>
+                                                                    <div class="text-[10px] text-gray-400">ECS: {{ $mapping['id'] }}</div>
                                                                 @endif
                                                             </td>
                                                         @endforeach
+                                                        
+                                                        <!-- Exam Total and Grade (same row for each part) -->
+                                                        <td class="border border-gray-300 px-2 py-1 text-center font-bold bg-gray-100">
+                                                            {{ $hasAnyMarks ? round($examTotal, 2) : '-' }}
+                                                        </td>
+                                                        <td class="border border-gray-300 px-2 py-1 text-center font-bold bg-gray-100">
+                                                            {{ $examGrade }}
+                                                        </td>
                                                     </tr>
                                                 @endforeach
                                             @endforeach
+                                            
+                                            <!-- Overall Total Row -->
+                                            @php
+                                                // Calculate overall totals for this section
+                                                $sectionTotalMarks = [];
+                                                $sectionTotalFullMarks = [];
+                                                $sectionTotalCount = count($sectionStudents);
+                                                
+                                                // Initialize arrays for each exam detail
+                                                foreach ($allExamDetailIds as $detailId) {
+                                                    $sectionTotalMarks[$detailId] = 0;
+                                                    $sectionTotalFullMarks[$detailId] = 0;
+                                                }
+                                                
+                                                foreach ($sectionStudents as $s) {
+                                                    foreach ($allExamDetailIds as $detailId) {
+                                                        $ecsMap = $sectionExamClassSubjectMap[$detailId] ?? [];
+                                                        foreach ($ecsMap as $subId => $map) {
+                                                            $key = $s->id . '_' . $map['id'];
+                                                            $entry = $marksData[$key] ?? null;
+                                                            if ($entry && !($entry['is_absent'] ?? false) && isset($entry['exam_marks'])) {
+                                                                $sectionTotalMarks[$detailId] += $entry['exam_marks'];
+                                                                $sectionTotalFullMarks[$detailId] += $map['full_marks'];
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                
+                                                // Calculate section average and grade
+                                                $sectionTotalAll = 0;
+                                                $sectionFullAll = 0;
+                                                foreach ($allExamDetailIds as $detailId) {
+                                                    $sectionTotalAll += $sectionTotalMarks[$detailId];
+                                                    $sectionFullAll += $sectionTotalFullMarks[$detailId];
+                                                }
+                                                
+                                                $sectionAverage = $sectionFullAll > 0 ? round(($sectionTotalAll / $sectionFullAll) * 100, 2) : null;
+                                                $sectionAverageGrade = $sectionAverage ? \App\Models\Exam08Grade::calculateGrade($sectionAverage, 'summative') : '-';
+                                            @endphp
+                                            
+                                            <tr class="bg-gray-200 font-bold">
+                                                <td colspan="{{ 3 + $totalSummativeCols + $totalFormativeCols }}" class="border border-gray-300 px-2 py-1 text-center">
+                                                    Class Average
+                                                </td>
+                                                <td class="border border-gray-300 px-2 py-1 text-center bg-gray-300">
+                                                    {{ $sectionAverage !== null ? $sectionAverage . '%' : '-' }}
+                                                </td>
+                                                <td class="border border-gray-300 px-2 py-1 text-center bg-gray-300">
+                                                    {{ $sectionAverageGrade }}
+                                                </td>
+                                            </tr>
                                         @endforeach
                                     </tbody>
                                 </table>
